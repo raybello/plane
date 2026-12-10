@@ -60,9 +60,28 @@ export function GitHubIntegrationRoot({ workspaceSlug }: { workspaceSlug: string
   }
 
   const refresh = () => void mutate();
+  const editionLabel = data.app.edition_label || "GitHub.com";
 
   return (
     <div className="space-y-10">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-subtle bg-layer-1 px-4 py-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="rounded-full border border-subtle bg-layer-2 px-2.5 py-0.5 text-body-xs-medium text-secondary">
+            {editionLabel}
+          </span>
+          <span className="text-body-sm-medium text-primary">{data.app.host}</span>
+        </div>
+        {data.app.html_url && (
+          <a
+            href={data.app.html_url}
+            target="_blank"
+            rel="noreferrer"
+            className="text-body-xs-medium text-accent-primary hover:underline"
+          >
+            {data.app.slug || "Open GitHub App"}
+          </a>
+        )}
+      </div>
       {data.installations.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-subtle bg-layer-1 px-4 py-3">
           <div>

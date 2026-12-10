@@ -38,6 +38,7 @@ from plane.db.models import (
 from plane.integrations.bot import ensure_bot_project_member
 from plane.integrations.constants import EntityKind, LinkSource, LinkType, SyncDirection, SyncOrigin, SyncTrigger
 from plane.integrations.github.client import GitHubClient
+from plane.integrations.github.hosts import issue_url_for
 from plane.integrations.github.markup import html_hash, html_to_markdown, markdown_to_html
 from plane.integrations.models import (
     ExternalEntity,
@@ -205,7 +206,7 @@ def mapping_for(repository, project_id=None, directions=INBOUND) -> Optional[Int
 
 
 def _client_for(repository) -> GitHubClient:
-    return GitHubClient.for_installation(repository.installation.external_installation_id)
+    return GitHubClient.for_installation(repository.installation)
 
 
 def upsert_issue_entity(repository, gh_issue: Dict[str, Any]) -> ExternalEntity:
@@ -219,7 +220,13 @@ def upsert_issue_entity(repository, gh_issue: Dict[str, Any]) -> ExternalEntity:
             "workspace_id": repository.workspace_id,
             "number": gh_issue["number"],
             "title": gh_issue.get("title") or "",
-            "url": gh_issue.get("html_url") or "",
+            "url": gh_issue.get("html_url")
+            or issue_url_for(
+                repository.installation.host,
+                repository.full_name,
+                gh_issue["number"],
+                web_base_url=repository.installation.resolved_web_base_url,
+            ),
             "state": state,
             "author_login": (gh_issue.get("user") or {}).get("login", ""),
             "external_updated_at": parse_datetime(gh_issue["updated_at"]) if gh_issue.get("updated_at") else None,

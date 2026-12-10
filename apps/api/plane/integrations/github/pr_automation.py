@@ -53,7 +53,7 @@ def check_ready_to_merge(ctx: EventContext, entity: ExternalEntity, client: Opti
     """Fetch the PR (mergeable_state isn't reliable in webhooks) and apply READY_TO_MERGE when it's clean."""
     if entity.state not in ("open",) or (entity.data.get("stage") or 0) >= STAGE[PREvent.READY_TO_MERGE]:
         return False
-    client = client or GitHubClient.for_installation(ctx.installation.external_installation_id)
+    client = client or GitHubClient.for_installation(ctx.installation)
     try:
         pr = client.get(f"/repos/{entity.repository.full_name}/pulls/{entity.number}")
     except GitHubError:
@@ -110,7 +110,7 @@ def finish_pull_request(ctx: EventContext):
     entity = ctx.shared.get("pull_request")
     if entity is None or ctx.shared.get("stale"):
         return "skipped"
-    sync_linkback(entity, GitHubClient.for_installation(ctx.installation.external_installation_id))
+    sync_linkback(entity, GitHubClient.for_installation(ctx.installation))
     return "linkback"
 
 
@@ -153,7 +153,7 @@ def automate_review(ctx: EventContext):
         moved += apply_event(entity, PREvent.CHANGES_REQUESTED, _bot(ctx))
     if moved:
         entity.refresh_from_db()
-        sync_linkback(entity, GitHubClient.for_installation(ctx.installation.external_installation_id))
+        sync_linkback(entity, GitHubClient.for_installation(ctx.installation))
     return {"moved": moved}
 
 

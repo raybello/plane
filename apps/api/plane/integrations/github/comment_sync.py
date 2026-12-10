@@ -143,7 +143,7 @@ def apply_github_comment(ctx: EventContext) -> str:
     if record is None and PLANE_MARK in body:
         return "own-comment"  # posted by Plane; its record is written right after the API call
 
-    client = GitHubClient.for_installation(ctx.installation.external_installation_id)
+    client = GitHubClient.for_installation(ctx.installation)
     upsert_plane_comment(issue, entity, repository, ctx.installation, comment, client, record=record)
     return "synced"
 
@@ -195,7 +195,7 @@ def sync_comment_outbound(comment_id, client: Optional[GitHubClient] = None) -> 
         return {}
     installation = entity.repository.installation
     repo = entity.repository.full_name
-    client = client or GitHubClient.for_installation(installation.external_installation_id)
+    client = client or GitHubClient.for_installation(installation)
     record = SyncRecord.objects.filter(entity=entity, comment=comment).first()
 
     if comment.deleted_at is not None:

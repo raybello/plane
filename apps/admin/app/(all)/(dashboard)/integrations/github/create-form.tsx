@@ -9,10 +9,33 @@ import { Button } from "@makeplane/propel/components/button";
 import { setToast } from "@plane/blocks/toast";
 // local
 import { githubAppService, submitManifestForm } from "./service";
-import type { TGitHubAppStatus } from "./service";
+import type { TGitHubAppStatus, TGitHubEdition } from "./service";
 
 export const inputClassName =
   "w-full rounded-md border border-subtle bg-layer-2 px-3 py-2 text-body-sm-regular text-primary placeholder:text-placeholder focus:border-accent-strong focus:outline-none";
+
+export const EDITION_OPTIONS: { value: TGitHubEdition; label: string; description: string }[] = [
+  { value: "github_com", label: "GitHub.com", description: "Standard github.com" },
+  { value: "ghe_cloud", label: "GitHub Enterprise Cloud", description: "Data residency (*.ghe.com)" },
+  { value: "ghes", label: "GitHub Enterprise Server", description: "Self-hosted custom domain" },
+];
+
+export function editionFromHost(host: string): TGitHubEdition {
+  const normalized = (host || "github.com").trim().toLowerCase();
+  if (normalized === "github.com") return "github_com";
+  if (normalized.endsWith(".ghe.com")) return "ghe_cloud";
+  return "ghes";
+}
+
+export function normalizeGheCloudHost(value: string): string {
+  const trimmed = value
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, "")
+    .replace(/\/+$/, "");
+  if (!trimmed) return "";
+  return trimmed.includes(".") ? trimmed : `${trimmed}.ghe.com`;
+}
 
 export function Field(props: { label: string; hint?: string; children: React.ReactNode }) {
   return (
@@ -27,19 +50,25 @@ export function Field(props: { label: string; hint?: string; children: React.Rea
 export function CreateAppForm({ status }: { status: TGitHubAppStatus }) {
   const [name, setName] = useState("Plane");
   const [organization, setOrganization] = useState("");
-  const [host, setHost] = useState("github.com");
+  const [edition, setEdition] = useState<TGitHubEdition>("github_com");
+  const [host, setHost] = useState("");
+  const [apiBaseUrl, setApiBaseUrl] = useState("");
   const [isPublic, setIsPublic] = useState(true);
   const [allowAutolinks, setAllowAutolinks] = useState(false);
   const [allowBranches, setAllowBranches] = useState(true);
   const [busy, setBusy] = useState(false);
   const isHttps = status.urls.plane.startsWith("https://");
 
+  const resolvedHost =
+    edition === "github_com" ? "github.com" : edition === "ghe_cloud" ? normalizeGheCloudHost(host) : host.trim();
+
   const create = async () => {
     setBusy(true);
     try {
       const { post_url, manifest } = await githubAppService.startManifest({
         name: name.trim(),
-        host: host.trim() || "github.com",
+        host: resolvedHost || "github.com",
+        api_base_url: edition === "ghes" && apiBaseUrl.trim() ? apiBaseUrl.trim() : undefined,
         organization: organization.trim() || undefined,
         public: isPublic,
         allow_autolinks: allowAutolinks,
@@ -69,7 +98,35 @@ export function CreateAppForm({ status }: { status: TGitHubAppStatus }) {
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+      <div className="space-y-2">
+        <div className="text-body-sm-medium text-primary">GitHub hosting</div>
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+          {EDITION_OPTIONS.map((option) => {
+            const active = edition === option.value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                onClick={() => {
+                  setEdition(option.value);
+                  if (option.value === "github_com") {
+                    setHost("");
+                    setApiBaseUrl("");
+                  }
+                }}
+                className={`rounded-lg border p-3 text-left transition-colors ${
+                  active ? "border-accent-strong bg-layer-2" : "border-subtle bg-layer-1 hover:border-strong"
+                }`}
+              >
+                <div className="text-body-sm-medium text-primary">{option.label}</div>
+                <div className="text-body-xs-regular text-tertiary">{option.description}</div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Field label="App name" hint="Must be unique on GitHub, at most 34 characters.">
           <input className={inputClassName} value={name} maxLength={34} onChange={(e) => setName(e.target.value)} />
         </Field>
@@ -81,9 +138,42 @@ export function CreateAppForm({ status }: { status: TGitHubAppStatus }) {
             onChange={(e) => setOrganization(e.target.value)}
           />
         </Field>
-        <Field label="GitHub host" hint="github.com, <name>.ghe.com, or your GitHub Enterprise Server host.">
-          <input className={inputClassName} value={host} onChange={(e) => setHost(e.target.value)} />
-        </Field>
+        {edition === "ghe_cloud" && (
+          <Field
+            label="Enterprise Cloud host"
+            hint="Your tenant subdomain (for example acme.ghe.com). API calls use https://api.<host>."
+          >
+            <input
+              className={inputClassName}
+              value={host}
+              placeholder="acme.ghe.com"
+              onChange={(e) => setHost(e.target.value)}
+            />
+          </Field>
+        )}
+        {edition === "ghes" && (
+          <>
+            <Field
+              label="Enterprise Server host"
+              hint="Hostname or https:// URL (ports supported, for example https://github.corp.example:8443)."
+            >
+              <input
+                className={inputClassName}
+                value={host}
+                placeholder="github.corp.example"
+                onChange={(e) => setHost(e.target.value)}
+              />
+            </Field>
+            <Field label="Custom API base URL (optional)" hint="Defaults to https://<host>/api/v3 when left empty.">
+              <input
+                className={inputClassName}
+                value={apiBaseUrl}
+                placeholder="https://github.corp.example/api/v3"
+                onChange={(e) => setApiBaseUrl(e.target.value)}
+              />
+            </Field>
+          </>
+        )}
       </div>
 
       <div className="space-y-3">
@@ -130,7 +220,7 @@ export function CreateAppForm({ status }: { status: TGitHubAppStatus }) {
         size="md"
         stretch="auto"
         loading={busy}
-        disabled={!name.trim() || !isHttps}
+        disabled={!name.trim() || !isHttps || (edition !== "github_com" && !resolvedHost)}
         label="Create GitHub App"
         onClick={() => void create()}
       />

@@ -12,6 +12,7 @@ from django.utils.dateparse import parse_datetime
 from plane.integrations.constants import EntityKind, Provider
 from plane.integrations.events.registry import EventContext, on
 from plane.integrations.github.client import GitHubClient
+from plane.integrations.github.hosts import branch_url_for, pr_url_for
 from plane.integrations.github.installations import upsert_repository
 from plane.integrations.linking.service import LinkChanges, parser_for, reconcile_links
 from plane.integrations.models import ExternalEntity, IntegrationRepository
@@ -88,7 +89,13 @@ def upsert_pull_request(repository: IntegrationRepository, pr: Dict[str, Any]) -
         "workspace_id": repository.workspace_id,
         "number": pr["number"],
         "title": pr.get("title") or "",
-        "url": pr.get("html_url") or "",
+        "url": pr.get("html_url")
+        or pr_url_for(
+            repository.installation.host,
+            repository.full_name,
+            pr["number"],
+            web_base_url=repository.installation.resolved_web_base_url,
+        ),
         "state": pr_state(pr),
         "author_login": (pr.get("user") or {}).get("login", ""),
         "external_updated_at": updated_at,
@@ -135,7 +142,7 @@ def link_pull_request(ctx: EventContext, entity: ExternalEntity, pr: Dict[str, A
 
 
 def installation_client(ctx: EventContext) -> GitHubClient:
-    return GitHubClient.for_installation(ctx.installation.external_installation_id)
+    return GitHubClient.for_installation(ctx.installation)
 
 
 @on(Provider.GITHUB, "pull_request")
@@ -177,7 +184,14 @@ def handle_branch_created(ctx: EventContext):
         defaults={
             "workspace_id": repository.workspace_id,
             "title": ref,
-            "url": f"{repository.html_url}/tree/{ref}" if repository.html_url else "",
+            "url": f"{repository.html_url}/tree/{ref}"
+            if repository.html_url
+            else branch_url_for(
+                ctx.installation.host,
+                repository.full_name,
+                ref,
+                web_base_url=ctx.installation.resolved_web_base_url,
+            ),
             "state": "active",
             "author_login": sender.get("login", ""),
         },

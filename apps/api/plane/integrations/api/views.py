@@ -16,10 +16,16 @@ from rest_framework.views import APIView
 
 from plane.authentication.session import BaseSessionAuthentication
 from plane.db.models import User, Workspace, WorkspaceMember
-from plane.integrations.conf import get_github_app_credentials, is_github_integration_enabled
+from plane.integrations.conf import ensure_provider, get_github_app_credentials, is_github_integration_enabled
 from plane.integrations.constants import GITHUB_DOT_COM
 from plane.integrations.github import app_setup, oauth
 from plane.integrations.github.errors import GitHubError
+from plane.integrations.github.hosts import (
+    app_html_url_for,
+    edition_for_host,
+    edition_label_for_host,
+    parse_github_host,
+)
 from plane.integrations.github.installations import (
     InstallationLinkError,
     disconnect_installation,
@@ -61,12 +67,19 @@ def forbidden():
 
 def app_status():
     credentials = get_github_app_credentials()
+    custom_api_base_url = app_setup.stored_value("GITHUB_APP_API_BASE_URL")
     return {
         "configured": credentials.is_complete and bool(credentials.client_id),
         "enabled": is_github_integration_enabled(),
         "app_id": credentials.app_id,
         "slug": credentials.slug,
         "host": credentials.host,
+        "provider": credentials.provider,
+        "edition": credentials.edition,
+        "edition_label": credentials.edition_label,
+        "web_base_url": credentials.web_base_url,
+        "api_base_url": credentials.api_base_url,
+        "has_custom_api_base_url": bool(custom_api_base_url),
         "html_url": app_setup.stored_value("GITHUB_APP_HTML_URL"),
         "owner": app_setup.stored_value("GITHUB_APP_OWNER"),
         "client_id": credentials.client_id,
@@ -99,7 +112,12 @@ def serialize_installation(installation):
     repos = installation.repositories.filter(removed_at__isnull=True).order_by("full_name")
     return {
         "id": str(installation.id),
+        "provider": installation.provider,
         "host": installation.host,
+        "edition": edition_for_host(installation.host),
+        "edition_label": edition_label_for_host(installation.host),
+        "web_base_url": installation.resolved_web_base_url,
+        "api_base_url": installation.resolved_api_base_url,
         "external_installation_id": installation.external_installation_id,
         "account_login": installation.account_login,
         "account_type": installation.account_type,
@@ -126,7 +144,7 @@ def serialize_installation(installation):
 
 
 def _installation_settings_url(installation):
-    base = app_setup.web_base_url_for(installation.host)
+    base = installation.resolved_web_base_url
     if installation.account_type == "Organization":
         org = installation.account_login
         return f"{base}/organizations/{org}/settings/installations/{installation.external_installation_id}"
@@ -174,7 +192,11 @@ class GitHubAppAdminEndpoint(SessionAPIView):
     def put(self, request):
         """Manual setup: store credentials of an App created by hand. Blank secrets keep their stored value."""
         data = request.data
-        host = (data.get("host") or GITHUB_DOT_COM).strip().lower()
+        raw_api_base_url = str(data.get("api_base_url") or "").strip()
+        try:
+            host_info = parse_github_host(str(data.get("host") or GITHUB_DOT_COM), raw_api_base_url or None)
+        except ValueError as exc:
+            return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         required = ["app_id", "slug", "client_id"]
         missing = [key for key in required if not str(data.get(key) or "").strip()]
         current = get_github_app_credentials()
@@ -188,6 +210,7 @@ class GitHubAppAdminEndpoint(SessionAPIView):
         if missing:
             return Response({"error": f"Missing: {', '.join(missing)}"}, status=status.HTTP_400_BAD_REQUEST)
 
+        explicit_api = host_info.api_base_url if raw_api_base_url else ""
         app_setup.save_configuration(
             {
                 "GITHUB_APP_ID": str(data["app_id"]).strip(),
@@ -196,12 +219,14 @@ class GitHubAppAdminEndpoint(SessionAPIView):
                 "GITHUB_APP_CLIENT_SECRET": data.get("client_secret") or None,
                 "GITHUB_APP_PRIVATE_KEY": data.get("private_key") or None,
                 "GITHUB_APP_WEBHOOK_SECRET": data.get("webhook_secret") or None,
-                "GITHUB_APP_HOST": host,
-                "GITHUB_APP_HTML_URL": app_setup.web_base_url_for(host)
-                + ("/github-apps/" if host != GITHUB_DOT_COM and not host.endswith(".ghe.com") else "/apps/")
-                + str(data["slug"]).strip(),
+                "GITHUB_APP_HOST": host_info.host,
+                "GITHUB_APP_API_BASE_URL": explicit_api,
+                "GITHUB_APP_HTML_URL": app_html_url_for(
+                    host_info.host, str(data["slug"]).strip(), web_base_url=host_info.web_base_url
+                ),
             }
         )
+        ensure_provider(host_info.host, explicit_api or None)
         return Response(app_status())
 
     def patch(self, request):
@@ -233,7 +258,11 @@ class GitHubAppManifestEndpoint(SessionAPIView):
                 {"error": "WEB_URL must be a public https URL so GitHub can reach this instance."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        host = str(request.data.get("host") or GITHUB_DOT_COM).strip().lower()
+        raw_api_base_url = str(request.data.get("api_base_url") or "").strip()
+        try:
+            host_info = parse_github_host(str(request.data.get("host") or GITHUB_DOT_COM), raw_api_base_url or None)
+        except ValueError as exc:
+            return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         organization = str(request.data.get("organization") or "").strip() or None
         manifest = app_setup.build_manifest(
             name,
@@ -241,9 +270,16 @@ class GitHubAppManifestEndpoint(SessionAPIView):
             allow_autolinks=bool(request.data.get("allow_autolinks", False)),
             allow_branches=bool(request.data.get("allow_branches", False)),
         )
-        state = issue_state("manifest", user_id=str(request.user.id), host=host)
+        explicit_api = host_info.api_base_url if raw_api_base_url else ""
+        state = issue_state("manifest", user_id=str(request.user.id), host=host_info.host, api_base_url=explicit_api)
         return Response(
-            {"post_url": app_setup.manifest_post_url(host, organization, state), "manifest": manifest, "state": state}
+            {
+                "post_url": app_setup.manifest_post_url_for(
+                    host_info.host, organization, state, web_base_url=host_info.web_base_url
+                ),
+                "manifest": manifest,
+                "state": state,
+            }
         )
 
 
@@ -255,12 +291,16 @@ class GitHubAppManifestCallbackEndpoint(SessionAPIView):
         code = request.GET.get("code", "")
         if not context or context.get("user_id") != str(request.user.id) or not code:
             return admin_redirect(request, error="The GitHub App setup link expired. Start again.")
+        api_base_url = context.get("api_base_url") or None
         try:
-            data = app_setup.exchange_manifest_code(context["host"], code)
+            if api_base_url:
+                data = app_setup.exchange_manifest_code(context["host"], code, api_base_url=api_base_url)
+            else:
+                data = app_setup.exchange_manifest_code(context["host"], code)
         except GitHubError as exc:
             logger.warning("GitHub App manifest conversion failed", exc_info=True)
             return admin_redirect(request, error=f"GitHub refused the app setup: {exc}")
-        app_setup.save_app_from_conversion(context["host"], data)
+        app_setup.save_app_from_conversion(context["host"], data, api_base_url=api_base_url)
         return admin_redirect(request, created="1")
 
 
@@ -273,7 +313,21 @@ class WorkspaceGitHubEndpoint(SessionAPIView):
         if workspace is None:
             return forbidden()
         status_data = app_status()
-        app = {key: status_data[key] for key in ("configured", "enabled", "slug", "host", "html_url")}
+        app = {
+            key: status_data[key]
+            for key in (
+                "configured",
+                "enabled",
+                "slug",
+                "host",
+                "provider",
+                "edition",
+                "edition_label",
+                "web_base_url",
+                "api_base_url",
+                "html_url",
+            )
+        }
         account = IntegrationUserAccount.objects.filter(user=request.user, host=status_data["host"]).first()
         installations = []
         if status_data["enabled"]:
@@ -306,7 +360,16 @@ class WorkspaceGitHubInstallEndpoint(SessionAPIView):
             user_id=str(request.user.id),
             host=status_data["host"],
         )
-        return Response({"url": app_setup.install_url(status_data["host"], status_data["slug"], state)})
+        return Response(
+            {
+                "url": app_setup.install_url(
+                    status_data["host"],
+                    status_data["slug"],
+                    state,
+                    web_base_url=status_data["web_base_url"],
+                )
+            }
+        )
 
 
 class WorkspaceGitHubInstallationEndpoint(SessionAPIView):
@@ -354,20 +417,19 @@ class WorkspaceGitHubUserMappingEndpoint(SessionAPIView):
             return Response({"error": "login and user_id are required"}, status=status.HTTP_400_BAD_REQUEST)
         if not WorkspaceMember.objects.filter(workspace=workspace, member_id=user_id, is_active=True).exists():
             return Response({"error": "That user is not a member of this workspace."}, status=400)
-        credentials = get_github_app_credentials()
         installation = IntegrationInstallation.objects.filter(workspace=workspace).first()
         if installation is None:
             return Response({"error": "Connect a GitHub organization first."}, status=status.HTTP_400_BAD_REQUEST)
         try:
             from plane.integrations.github.client import GitHubClient
 
-            profile = GitHubClient.for_installation(installation.external_installation_id).get(f"/users/{login}")
+            profile = GitHubClient.for_installation(installation).get(f"/users/{login}")
         except GitHubError:
             return Response({"error": f"GitHub user '{login}' was not found."}, status=status.HTTP_400_BAD_REQUEST)
         mapping, _ = ExternalUserMapping.objects.update_or_create(
             workspace=workspace,
-            provider=oauth.provider_for_host(credentials.host),
-            host=credentials.host,
+            provider=installation.provider,
+            host=installation.host,
             external_user_id=profile["id"],
             defaults={"login": profile["login"], "user": User.objects.get(pk=user_id)},
         )

@@ -43,11 +43,35 @@ class IntegrationBaseModel(models.Model):
         abstract = True
 
 
+class IntegrationProvider(IntegrationBaseModel):
+    """A configured integration provider host (github.com, *.ghe.com, or a GHES instance)."""
+
+    provider = models.CharField(max_length=32, choices=Provider.choices, default=Provider.GITHUB)
+    host = models.CharField(max_length=255, unique=True, default=GITHUB_DOT_COM)
+    web_base_url = models.CharField(max_length=512, default="https://github.com")
+    api_base_url = models.CharField(max_length=512, default="https://api.github.com")
+    config = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        db_table = "integration_providers"
+        indexes = [models.Index(fields=["provider", "host"], name="integration_provider_host_idx")]
+
+    def __str__(self):
+        return f"{self.provider}:{self.host}"
+
+
 class IntegrationInstallation(IntegrationBaseModel):
     """A provider app installed on an external account (GitHub org or user), linked to one workspace."""
 
     workspace = models.ForeignKey("db.Workspace", on_delete=models.CASCADE, related_name="integration_installations")
     provider = models.CharField(max_length=32, choices=Provider.choices, default=Provider.GITHUB)
+    provider_record = models.ForeignKey(
+        IntegrationProvider,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="installations",
+    )
     host = models.CharField(max_length=255, default=GITHUB_DOT_COM)
     external_installation_id = models.BigIntegerField()
     account_id = models.BigIntegerField()
@@ -79,7 +103,33 @@ class IntegrationInstallation(IntegrationBaseModel):
         ]
 
     def __str__(self):
-        return f"{self.provider}:{self.host}/{self.account_login}"
+        return (
+            f"{self.provider}:{self.host}"
+            if not self.account_login
+            else f"{self.provider}:{self.host}/{self.account_login}"
+        )
+
+    @property
+    def resolved_api_base_url(self) -> str:
+        from plane.integrations.github.hosts import api_base_url_for
+
+        if self.provider_record_id and self.provider_record and self.provider_record.api_base_url:
+            return self.provider_record.api_base_url.rstrip("/")
+        provider = IntegrationProvider.objects.filter(host=self.host).first()
+        if provider and provider.api_base_url:
+            return provider.api_base_url.rstrip("/")
+        return api_base_url_for(self.host)
+
+    @property
+    def resolved_web_base_url(self) -> str:
+        from plane.integrations.github.hosts import web_base_url_for
+
+        if self.provider_record_id and self.provider_record and self.provider_record.web_base_url:
+            return self.provider_record.web_base_url.rstrip("/")
+        provider = IntegrationProvider.objects.filter(host=self.host).first()
+        if provider and provider.web_base_url:
+            return provider.web_base_url.rstrip("/")
+        return web_base_url_for(self.host)
 
 
 class IntegrationRepository(IntegrationBaseModel):

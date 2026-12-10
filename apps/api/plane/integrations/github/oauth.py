@@ -14,28 +14,24 @@ from django.db import transaction
 from django.utils import timezone
 
 from plane.integrations.conf import GitHubAppCredentials, get_github_app_credentials
-from plane.integrations.constants import GITHUB_DOT_COM, Provider
 from plane.integrations.crypto import decrypt_secret, encrypt_secret
-from plane.integrations.github.app_setup import oauth_callback_url, web_base_url_for
+from plane.integrations.github.app_setup import oauth_callback_url
 from plane.integrations.github.client import GitHubClient, raise_for_response
 from plane.integrations.github.errors import GitHubAuthError
+from plane.integrations.github.hosts import provider_for_host
 from plane.integrations.models import IntegrationUserAccount
 
 REFRESH_MARGIN = timedelta(minutes=5)
 
 
-def provider_for_host(host: str) -> str:
-    return Provider.GITHUB if host == GITHUB_DOT_COM else Provider.GITHUB_ENTERPRISE
-
-
 def authorize_url(credentials: GitHubAppCredentials, state: str) -> str:
     query = urlencode({"client_id": credentials.client_id, "redirect_uri": oauth_callback_url(), "state": state})
-    return f"{web_base_url_for(credentials.host)}/login/oauth/authorize?{query}"
+    return f"{credentials.web_base_url}/login/oauth/authorize?{query}"
 
 
 def _token_request(credentials: GitHubAppCredentials, **params) -> Dict[str, Any]:
     response = requests.post(
-        f"{web_base_url_for(credentials.host)}/login/oauth/access_token",
+        f"{credentials.web_base_url}/login/oauth/access_token",
         data={"client_id": credentials.client_id, "client_secret": credentials.client_secret, **params},
         headers={"Accept": "application/json"},
         timeout=20,

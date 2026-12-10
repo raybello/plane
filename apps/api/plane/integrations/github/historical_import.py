@@ -242,7 +242,7 @@ def run_import(job_id) -> str:
         return "failed"
 
     try:
-        client = GitHubClient.for_installation(installation.external_installation_id)
+        client = GitHubClient.for_installation(installation)
         outcome = process_page(job, client)
     except GitHubRateLimited as exc:
         delay = max(int(exc.retry_after or 60), 1)
