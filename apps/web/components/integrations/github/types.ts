@@ -314,3 +314,76 @@ export type TProjectPullRequestsResponse = {
   authors?: string[];
   results?: TPullRequestListItem[];
 };
+
+export type TAutomationRuleCondition = {
+  repository_id?: string;
+  repository_full_name?: string;
+  base_branch?: string;
+  base_branch_is_regex?: boolean;
+  label_name?: string;
+  labels?: string[];
+  author_login?: string;
+};
+
+export type TAutomationRuleAction = {
+  type: "set_state" | "add_label" | "assign" | "comment" | "add_to_cycle" | "add_to_module";
+  state_id?: string;
+  label_id?: string;
+  label_name?: string;
+  assignee_id?: string;
+  body?: string;
+  cycle_id?: string;
+  module_id?: string;
+};
+
+export type TProjectAutomationRule = {
+  id: string;
+  project_id: string;
+  name: string;
+  enabled: boolean;
+  priority: number;
+  trigger_type: string;
+  conditions: TAutomationRuleCondition;
+  actions: TAutomationRuleAction[];
+  created_by: { id: string; display_name: string } | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type TProjectAutomationOptions = {
+  repositories: { id: string; full_name: string }[];
+  states: { id: string; name: string; group: string; color: string }[];
+  labels: { id: string; name: string; color: string }[];
+  members: { id: string; display_name: string; email: string }[];
+  cycles: { id: string; name: string }[];
+  modules: { id: string; name: string }[];
+};
+
+export type TProjectAutomationRulesResponse = {
+  rules: TProjectAutomationRule[];
+  triggers: { value: string; label: string }[];
+  action_types: { value: string; label: string }[];
+  options: TProjectAutomationOptions;
+};
+
+export type TAutomationExecutionStatus = "succeeded" | "failed" | "skipped";
+
+export type TAutomationExecution = {
+  id: string;
+  rule_id: string;
+  rule_name: string;
+  trigger_event: string;
+  status: TAutomationExecutionStatus;
+  actions_applied: Record<string, unknown>[];
+  error: string;
+  executed_at: string;
+  issue: { id: string; key: string; name: string } | null;
+  entity: { id: string; number: number | null; title: string; url: string; repository: string | null } | null;
+};
+
+export type TAutomationExecutionsResponse = {
+  executions: TAutomationExecution[];
+  total: number;
+  limit: number;
+  offset: number;
+};

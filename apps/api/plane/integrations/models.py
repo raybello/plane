@@ -17,6 +17,8 @@ from django.db import models
 
 from plane.integrations.constants import (
     AccountType,
+    AutomationExecutionStatus,
+    AutomationTrigger,
     DeliveryStatus,
     EntityKind,
     GITHUB_DOT_COM,
@@ -379,3 +381,64 @@ class IntegrationImportJob(IntegrationBaseModel):
 
     def __str__(self):
         return f"import {self.mapping_id} ({self.status})"
+
+
+class IntegrationAutomationRule(IntegrationBaseModel):
+    """Project-scoped trigger -> conditions -> actions automation rule (F7.1, F7.2)."""
+
+    workspace = models.ForeignKey("db.Workspace", on_delete=models.CASCADE, related_name="+")
+    project = models.ForeignKey("db.Project", on_delete=models.CASCADE, related_name="integration_automation_rules")
+    name = models.CharField(max_length=255)
+    enabled = models.BooleanField(default=True)
+    priority = models.IntegerField(default=0)
+    trigger_type = models.CharField(max_length=40, choices=AutomationTrigger.choices)
+    # Optional filters: repository_id, repository_full_name, base_branch, base_branch_is_regex,
+    # label_name, labels, author_login.
+    conditions = models.JSONField(default=dict, blank=True)
+    # Ordered list of action dicts: set_state, add_label, assign, comment, add_to_cycle, add_to_module.
+    actions = models.JSONField(default=list, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+
+    class Meta:
+        db_table = "integration_automation_rules"
+        ordering = ("priority", "created_at")
+        indexes = [
+            models.Index(fields=["project", "trigger_type", "enabled"], name="integration_auto_rule_idx"),
+        ]
+
+    def save(self, *args, **kwargs):
+        self.workspace_id = self.project.workspace_id
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.name} ({self.trigger_type})"
+
+
+class IntegrationAutomationExecution(IntegrationBaseModel):
+    """Execution log entry recorded each time an automation rule runs on a work item (F7.2)."""
+
+    rule = models.ForeignKey(IntegrationAutomationRule, on_delete=models.CASCADE, related_name="executions")
+    workspace = models.ForeignKey("db.Workspace", on_delete=models.CASCADE, related_name="+")
+    project = models.ForeignKey(
+        "db.Project", on_delete=models.CASCADE, related_name="integration_automation_executions"
+    )
+    issue = models.ForeignKey("db.Issue", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    entity = models.ForeignKey(ExternalEntity, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    trigger_event = models.CharField(max_length=64)
+    status = models.CharField(max_length=16, choices=AutomationExecutionStatus.choices)
+    actions_applied = models.JSONField(default=list, blank=True)
+    error = models.TextField(blank=True, default="")
+    executed_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "integration_automation_executions"
+        ordering = ("-executed_at", "-created_at")
+        indexes = [
+            models.Index(fields=["project", "executed_at"], name="integration_auto_exec_proj_idx"),
+            models.Index(fields=["rule", "executed_at"], name="integration_auto_exec_rule_idx"),
+        ]
+
+    def __str__(self):
+        return f"{self.rule_id} [{self.status}]"

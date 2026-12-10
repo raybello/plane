@@ -95,6 +95,41 @@ class PREvent(models.TextChoices):
     REOPENED = "reopened", "Reopened"
 
 
+class AutomationTrigger(models.TextChoices):
+    """Events that can trigger a project automation rule (F7.1)."""
+
+    PR_OPENED = "pr_opened", "PR opened"
+    PR_DRAFT_OPENED = "pr_draft_opened", "Draft PR opened"
+    PR_READY_FOR_REVIEW = "pr_ready_for_review", "PR marked ready for review"
+    PR_MERGED = "pr_merged", "PR merged"
+    PR_CLOSED = "pr_closed", "PR closed without merging"
+    PR_REOPENED = "pr_reopened", "PR reopened"
+    PR_LABEL_ADDED = "pr_label_added", "PR label added"
+    PR_LABEL_REMOVED = "pr_label_removed", "PR label removed"
+    CHECK_PASSED = "check_passed", "Checks passed"
+    CHECK_FAILED = "check_failed", "Checks failed"
+    REVIEW_APPROVED = "review_approved", "Review approved"
+    REVIEW_CHANGES_REQUESTED = "review_changes_requested", "Changes requested"
+    REVIEW_REQUESTED = "review_requested", "Review requested"
+
+
+class AutomationActionType(models.TextChoices):
+    """Actions an automation rule can apply to linked work items (F7.1)."""
+
+    SET_STATE = "set_state", "Set state"
+    ADD_LABEL = "add_label", "Add label"
+    ASSIGN = "assign", "Assign"
+    COMMENT = "comment", "Add comment"
+    ADD_TO_CYCLE = "add_to_cycle", "Add to cycle"
+    ADD_TO_MODULE = "add_to_module", "Add to module"
+
+
+class AutomationExecutionStatus(models.TextChoices):
+    SUCCEEDED = "succeeded", "Succeeded"
+    FAILED = "failed", "Failed"
+    SKIPPED = "skipped", "Skipped"
+
+
 BOT_TYPE_GITHUB = "GITHUB_INTEGRATION"
 
 GITHUB_DOT_COM = "github.com"
