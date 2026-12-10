@@ -49,6 +49,10 @@ def _pr_data(pr: Dict[str, Any], previous: Dict[str, Any]) -> Dict[str, Any]:
         "requested_reviewers": [r.get("login") for r in pr.get("requested_reviewers") or []],
         "requested_teams": [t.get("slug") for t in pr.get("requested_teams") or []],
     }
+    # A new head commit makes the previous CI results and merge state stale.
+    if previous.get("head_sha") and previous.get("head_sha") != data["head_sha"]:
+        data.pop("checks", None)
+        data.pop("mergeable_state", None)
     # Counts are only present on full PR payloads; keep the last known values otherwise.
     for key in ("additions", "deletions", "changed_files", "commits", "mergeable_state", "mergeable"):
         if key in pr:

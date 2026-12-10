@@ -61,6 +61,11 @@ urlpatterns = [
         automation.ProjectAutomationEndpoint.as_view(),
         name="integrations-project-github-automation",
     ),
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/github/badges/",
+        development.ProjectPullRequestBadgesEndpoint.as_view(),
+        name="integrations-project-github-badges",
+    ),
     # Work item development panel
     path(
         "workspaces/<str:slug>/projects/<uuid:project_id>/issues/<uuid:issue_id>/development/",

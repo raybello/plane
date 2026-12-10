@@ -61,6 +61,8 @@ export type TGitHubSettings = {
 
 export type TLinkType = "closes" | "contributes" | "relates" | "synced";
 
+export type TCheckState = "success" | "failure" | "pending" | "neutral";
+
 export type TReviewState = "APPROVED" | "CHANGES_REQUESTED" | "COMMENTED" | "PENDING" | "DISMISSED";
 
 export type TDevelopmentEntity = {
@@ -87,7 +89,13 @@ export type TDevelopmentEntity = {
     reviews?: Record<string, { state: TReviewState; avatar_url?: string }>;
     requested_reviewers?: string[];
     requested_teams?: string[];
-    checks?: { state: "success" | "failure" | "pending" | "neutral"; total: number; failed: number };
+    checks?: {
+      state: TCheckState;
+      total: number;
+      failed: number;
+      pending: number;
+      items: { name: string; state: TCheckState; url: string }[];
+    };
     previews?: { name: string; url: string; provider?: string }[];
     message?: string;
     branch?: string;
@@ -133,3 +141,11 @@ export type TAutomationSummary = {
   enabled: boolean;
   prevent_backwards: boolean;
 };
+
+export type TPullRequestBadge = {
+  count: number;
+  state: "open" | "draft" | "merged" | "closed";
+  checks: TCheckState | null;
+};
+
+export type TPullRequestBadges = { enabled: boolean; items: Record<string, TPullRequestBadge> };
