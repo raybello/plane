@@ -105,6 +105,8 @@ class TestAppConfiguration:
         assert manifest["setup_url"] == f"{BASE}/api/integrations/github/install/callback/"
         assert manifest["redirect_url"] == f"{BASE}/api/integrations/github/app/manifest/callback/"
         assert manifest["default_permissions"]["pull_requests"] == "write"
+        assert manifest["default_permissions"]["emails"] == "read"
+        assert "email_addresses" not in manifest["default_permissions"]
         assert "administration" not in manifest["default_permissions"]
         assert {"pull_request", "push", "issues", "check_run"} <= set(manifest["default_events"])
         assert app_setup.build_manifest("x", allow_autolinks=True)["default_permissions"]["administration"] == "write"

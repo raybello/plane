@@ -54,7 +54,8 @@ APP_PERMISSIONS = {
     "merge_queues": "read",
     "metadata": "read",
     "members": "read",  # team review requests
-    "email_addresses": "read",
+    # GitHub's manifest validator expects "emails" (not the REST API's "email_addresses").
+    "emails": "read",
 }
 AUTOLINK_PERMISSIONS = {"administration": "write"}  # repository autolinks API
 
