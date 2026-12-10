@@ -186,13 +186,19 @@ PR-0 fork+CI ─► PR-1 framework ─► PR-2 app+install+accounts ─► PR-3 
 ### PR-0: Fork and repo setup (sequential, no product code)
 - Fork `makeplane/plane` to `raybello/plane`: rename the current `origin` remote to `upstream`, then run `gh repo fork makeplane/plane --remote --remote-name origin` so `origin` points at the fork.
 - Create `main` from `preview` as the fork's default branch. Protect it: PRs required, CI required.
-- Commit the local-ops files that are currently untracked (`docker-compose.override.yml`, `.local-caddy/`, `.local-plane-mcp/`) under `deploy/local/`, with secrets kept out (`.env` stays ignored; the cloudflared credentials stay in `~/.cloudflared`).
-- Add `.github/workflows/upstream-sync.yml`: a weekly job that opens a PR merging `upstream/preview` into `main`.
-- Disable upstream workflows that need makeplane secrets (`feature-deployment.yml`, `build-branch.yml` image push). Keep the lint, build and migration checks.
-- Add `.github/workflows/build-images.yml` to build the api/web/admin images and push to GHCR (`ghcr.io/raybello/plane-*`). Switch the deploy compose to those images so `docker compose pull && up -d` deploys `main`.
-- Create a sandbox: GitHub org or account repo `raybello/plane-integration-sandbox`, used by every acceptance test.
+- Commit the local-ops files that were untracked (`docker-compose.override.yml`, `.local-caddy/`, `.local-plane-mcp/`) **in place**. Docker Compose loads `docker-compose.override.yml` automatically from the repo root, so moving it would change how the running stack starts. Secrets stay out: `.env` is ignored, and the cloudflared config and credentials stay in `~/.cloudflared`.
+- Add `.github/workflows/upstream-sync.yml`: a weekly job (also runnable by hand) that opens or refreshes one PR merging `upstream/preview` into `main`.
+- Add `"main"` to the `pull_request.branches` of the lint/build (api, web), migration and copyright checks, so they run on fork PRs. Upstream workflows that need makeplane secrets (`build-branch.yml`, `feature-deployment.yml`) run only when started by hand, so they're left unchanged.
+- Deployment is unchanged: the stack keeps building from this checkout (`docker compose build && up -d`). Building images on GHCR is deferred until a phase needs it.
+- Create the private sandbox repo `raybello/plane-integration-sandbox` with a `main` branch, used by every acceptance test.
 - Commit this plan.
-- **Acceptance:** fork exists, CI is green on `main`, the sync PR opens, and the stack still runs from the fork's images.
+- **Acceptance:** fork exists with `main` as its default branch, CI runs on PRs to `main`, the sync workflow runs, and `<your-plane-url>`, the LAN address and `<your-mcp-url>` behave exactly as before.
+
+### Deployment safety (applies to every phase)
+- Before and after each deploy, run the smoke checks: site and `/api/instances/` return 200, the MCP endpoint answers (401 without a key, tools listed with one), the LAN address returns 200, and the existing workspaces, projects and work items are readable through the API.
+- Back up the database before any phase that adds migrations: `docker exec plane-db pg_dump -U <user> -Fc <db> > backups/<date>-pre-<phase>.dump`. Integration migrations only **add** tables and never alter upstream tables.
+- Rebuild and restart only the services a phase touches (normally `api`, `worker`, `beat-worker`, `web`, `admin`), with `docker compose up -d --no-deps --build <svc>`. `plane-db`, `plane-redis`, `plane-mq`, `plane-minio`, `cloudflared` and `plane-mcp` are never recreated by integration work.
+- Everything new stays behind `ENABLE_GITHUB_INTEGRATION` (off by default), so deploying code doesn't change behaviour until you turn it on.
 
 ### PR-1: Integration framework (sequential)
 - New Django app `plane.integrations` (registered in `INSTALLED_APPS`) with the data model above and its migrations.
