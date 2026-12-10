@@ -170,6 +170,7 @@ export type TIssueSyncMapping = {
     assignees: boolean;
     priority: boolean;
     parent: boolean;
+    comments: boolean;
     milestone: "none" | "module" | "cycle";
   };
 };

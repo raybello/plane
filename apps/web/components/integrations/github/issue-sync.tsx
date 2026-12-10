@@ -123,7 +123,7 @@ function MappingEditor(props: {
       <div>
         <div className="pb-2 text-body-xs-medium text-primary">Fields</div>
         <div className="flex flex-wrap items-center gap-4">
-          {(["labels", "assignees", "priority", "parent"] as const).map((key) => (
+          {(["labels", "assignees", "priority", "parent", "comments"] as const).map((key) => (
             <label key={key} className="flex items-center gap-1.5 text-body-xs-regular text-secondary">
               <input
                 type="checkbox"
@@ -147,7 +147,8 @@ function MappingEditor(props: {
           </label>
         </div>
         <p className="pt-2 text-body-xs-regular text-tertiary">
-          Title and description always sync. Priority uses “priority: high” style labels on GitHub.
+          Title and description always sync. Comments sync both ways with mentions and attribution. Priority uses
+          “priority: high” style labels on GitHub.
         </p>
       </div>
 

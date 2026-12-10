@@ -59,7 +59,14 @@ PRIORITIES = ("urgent", "high", "medium", "low")
 PRIORITY_PREFIX = "priority: "
 FIELDS = ("title", "body", "state", "labels", "assignees", "priority", "milestone", "parent")
 
-DEFAULT_FIELD_MAP = {"labels": True, "assignees": True, "priority": True, "milestone": "module", "parent": True}
+DEFAULT_FIELD_MAP = {
+    "labels": True,
+    "assignees": True,
+    "priority": True,
+    "milestone": "module",
+    "parent": True,
+    "comments": True,
+}
 
 
 def field_map(mapping: IntegrationRepoProjectMapping) -> Dict[str, Any]:
@@ -99,6 +106,29 @@ def _github_login_for(workspace_id, host: str, user_id) -> Optional[str]:
         return mapping.login
     account = IntegrationUserAccount.objects.filter(user_id=user_id, host=host).first()
     return account.login if account else None
+
+
+def login_resolver(workspace_id, installation):
+    """GitHub login -> Plane user id (for turning @mentions into Plane mentions)."""
+
+    def resolve(login: str):
+        user = find_plane_user(workspace_id, provider=installation.provider, host=installation.host, login=login)
+        return user.id if user else None
+
+    return resolve
+
+
+def user_resolver(workspace_id, host: str):
+    """Plane user id -> how the mention reads on GitHub: @login when known, else their name."""
+
+    def resolve(user_id: str):
+        login = _github_login_for(workspace_id, host, user_id)
+        if login:
+            return f"@{login}"
+        user = User.objects.filter(pk=user_id).first() if user_id else None
+        return f"**{user.display_name}**" if user else None
+
+    return resolve
 
 
 def _plane_state_value(issue: Issue, mapping: IntegrationRepoProjectMapping) -> str:
@@ -300,7 +330,12 @@ def apply_to_plane(issue: Issue, mapping, fields: Dict[str, Any], gh_issue: Dict
         issue.name = fields["title"][:255] or issue.name
         update_fields.append("name")
     if "body" in fields:
-        issue.description_html = markdown_to_html(client, fields["body"]["md"], mapping.repository.full_name)
+        issue.description_html = markdown_to_html(
+            client,
+            fields["body"]["md"],
+            mapping.repository.full_name,
+            resolve_login=login_resolver(issue.workspace_id, installation),
+        )
         update_fields += ["description_html", "description_stripped"]
     if "state" in fields:
         state = _state_for(mapping, fields["state"])
@@ -477,7 +512,9 @@ def github_payload(changes: Dict[str, Any], issue: Issue, mapping, client, curre
     if "title" in changes:
         payload["title"] = changes["title"]
     if "body" in changes:
-        payload["body"] = html_to_markdown(issue.description_html)
+        payload["body"] = html_to_markdown(
+            issue.description_html, user_resolver(issue.workspace_id, mapping.repository.installation.host)
+        )
     if "state" in changes:
         value = changes["state"]
         if value == "open":
