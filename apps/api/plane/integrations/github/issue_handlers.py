@@ -6,6 +6,7 @@
 
 import logging
 
+from plane.integrations.activity import record_integration_activity
 from plane.integrations.constants import EntityKind, LinkType, Provider
 from plane.integrations.events.registry import EventContext, on
 from plane.integrations.github.client import GitHubClient
@@ -41,6 +42,9 @@ def handle_issue(ctx: EventContext):
             entity.state = "deleted"
             entity.save(update_fields=["state", "updated_at"])
         return "unlinked"
+
+    if ctx.action == "transferred":
+        return handle_transfer(ctx, repository, gh_issue)
 
     mapping = mapping_for(repository, directions=INBOUND)
     entity = upsert_issue_entity(repository, gh_issue)
@@ -98,3 +102,53 @@ def handle_sub_issues(ctx: EventContext):
     record.snapshot = {**(record.snapshot or {}), "parent": str(new_parent) if new_parent else None}
     record.save(update_fields=["snapshot", "updated_at"])
     return {"parent": str(new_parent) if new_parent else None}
+
+
+def handle_transfer(ctx: EventContext, repository, gh_issue):
+    """The issue moved to another repository: the link follows it when Plane knows that repository."""
+    changes = ctx.payload.get("changes") or {}
+    new_issue = changes.get("new_issue") or {}
+    new_repo = changes.get("new_repository") or {}
+    entity = ExternalEntity.objects.filter(
+        repository=repository, kind=EntityKind.ISSUE, external_id=str(gh_issue.get("node_id") or gh_issue["id"])
+    ).first()
+    if entity is None:
+        return "unknown-issue"
+    target = (
+        repository.installation.repositories.filter(
+            external_repo_id=new_repo.get("id"), removed_at__isnull=True
+        ).first()
+        if new_repo.get("id")
+        else None
+    )
+    links = WorkItemExternalLink.objects.filter(entity=entity).select_related("issue")
+    if target is None or not new_issue:
+        # Moved somewhere Plane can't see: stop syncing, keep the work item.
+        for link in links:
+            record_integration_activity(
+                link.issue,
+                verb="unlinked",
+                comment=f"GitHub issue moved to {new_repo.get('full_name', 'another repository')}; syncing stopped",
+                actor=ctx.installation.bot_user,
+                old_value=entity.url,
+            )
+        links.delete()
+        entity.state = "transferred"
+        entity.save(update_fields=["state", "updated_at"])
+        return "unlinked"
+    moved = upsert_issue_entity(target, new_issue)
+    for link in links:
+        WorkItemExternalLink.objects.filter(pk=link.pk).update(entity=moved)
+        record_integration_activity(
+            link.issue,
+            verb="updated",
+            comment=f"GitHub issue moved to {target.full_name} #{moved.number}",
+            actor=ctx.installation.bot_user,
+            new_value=moved.url,
+        )
+    from plane.integrations.models import SyncRecord
+
+    SyncRecord.objects.filter(entity=entity).update(entity=moved)
+    entity.state = "transferred"
+    entity.save(update_fields=["state", "updated_at"])
+    return {"moved_to": target.full_name}

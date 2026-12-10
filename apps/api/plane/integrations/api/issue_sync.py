@@ -76,7 +76,7 @@ def _clean(data, workspace, mapping=None):
     field_map = {key: field_map[key] for key in DEFAULT_FIELD_MAP}
     if field_map["milestone"] not in MILESTONE_MODES:
         return None, "Milestones sync to 'module', 'cycle' or 'none'."
-    for key in ("labels", "assignees", "priority", "parent"):
+    for key in ("labels", "assignees", "priority", "parent", "comments"):
         field_map[key] = bool(field_map[key])
 
     values.update(issue_sync_direction=direction, issue_sync_trigger=trigger, state_map=state_map, field_map=field_map)

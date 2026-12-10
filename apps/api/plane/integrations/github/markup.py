@@ -12,7 +12,7 @@ editor's HTML with a small BeautifulSoup walker.
 
 import hashlib
 import re
-from typing import Optional
+from typing import Callable, Optional
 
 from bs4 import BeautifulSoup, NavigableString, Tag
 
@@ -46,9 +46,23 @@ def _plane_task_lists(soup: BeautifulSoup, root) -> None:
                 li.append(paragraph)
 
 
-def clean_github_html(html: str) -> str:
+def _plane_mentions(soup: BeautifulSoup, root, resolve_login: Optional[Callable[[str], Optional[str]]]) -> None:
+    """@login links -> Plane user mentions for mapped users; others stay links to the GitHub profile."""
+    if resolve_login is None:
+        return
+    for anchor in root.select("a.user-mention"):
+        login = anchor.get_text().lstrip("@").strip()
+        user_id = resolve_login(login) if login else None
+        if user_id:
+            mention = soup.new_tag("mention-component")
+            mention.attrs = {"entity_identifier": str(user_id), "entity_name": "user_mention"}
+            anchor.replace_with(mention)
+
+
+def clean_github_html(html: str, resolve_login: Optional[Callable[[str], Optional[str]]] = None) -> str:
     soup = BeautifulSoup(html or "", "lxml")
     body = soup.body or soup
+    _plane_mentions(soup, body, resolve_login)
     # Heading anchors and GitHub's octicon spans add nothing in Plane.
     for anchor in body.select("a.anchor, svg, span.octicon"):
         anchor.decompose()
@@ -67,19 +81,22 @@ def clean_github_html(html: str) -> str:
     return sanitized if sanitized is not None else html
 
 
-def markdown_to_html(client, markdown: str, repo_full_name: Optional[str] = None) -> str:
+def markdown_to_html(client, markdown: str, repo_full_name: Optional[str] = None, resolve_login=None) -> str:
     if not (markdown or "").strip():
         return EMPTY_HTML
     payload = {"text": markdown, "mode": "gfm"}
     if repo_full_name:
         payload["context"] = repo_full_name
     response = client.request("POST", "/markdown", json=payload)
-    return clean_github_html(response.text)
+    return clean_github_html(response.text, resolve_login)
 
 
 # --- Plane -> GitHub -------------------------------------------------------------
 
 INLINE = {"strong": "**", "b": "**", "em": "_", "i": "_", "s": "~~", "del": "~~", "strike": "~~"}
+
+
+_MENTION_RESOLVER: list = [None]  # set for the duration of one html_to_markdown call
 
 
 def _inline(node) -> str:
@@ -104,7 +121,9 @@ def _inline(node) -> str:
     if name == "br":
         return "  \n"
     if name == "mention-component":
-        return f"@{node.get('label') or node.get('entity_name') or ''}"
+        resolver = _MENTION_RESOLVER[0]
+        text = resolver(node.get("entity_identifier", "")) if resolver else None
+        return text or f"@{node.get('label') or 'someone'}"
     return inner
 
 
@@ -184,10 +203,15 @@ def _table(node: Tag) -> str:
     return "\n".join(out) + "\n\n"
 
 
-def html_to_markdown(html: str) -> str:
+def html_to_markdown(html: str, resolve_user: Optional[Callable[[str], Optional[str]]] = None) -> str:
+    """resolve_user(plane_user_id) returns how a mention is written on GitHub ("@login" or a name)."""
     if not html or html.strip() in ("", EMPTY_HTML):
         return ""
     soup = BeautifulSoup(html, "lxml")
     body = soup.body or soup
-    markdown = "".join(_block(child) for child in body.children)
+    _MENTION_RESOLVER[0] = resolve_user
+    try:
+        markdown = "".join(_block(child) for child in body.children)
+    finally:
+        _MENTION_RESOLVER[0] = None
     return re.sub(r"\n{3,}", "\n\n", markdown).strip()

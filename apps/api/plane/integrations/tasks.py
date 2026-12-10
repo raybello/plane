@@ -141,3 +141,22 @@ def sync_issue_to_github(self, issue_id):
             )
         logger.warning("Outbound GitHub sync failed", extra={"issue": issue_id}, exc_info=True)
         return "failed"
+
+
+@shared_task(bind=True, max_retries=5, acks_late=True)
+def sync_comment_to_github(self, comment_id):
+    """Plane -> GitHub for one comment (create, edit or delete)."""
+    from plane.integrations.conf import is_github_integration_enabled
+    from plane.integrations.github.comment_sync import sync_comment_outbound
+
+    if not is_github_integration_enabled():
+        return "disabled"
+    try:
+        return sync_comment_outbound(comment_id)
+    except Exception as exc:  # noqa: BLE001
+        if getattr(exc, "retryable", False) and self.request.retries < self.max_retries:
+            raise self.retry(
+                exc=exc, countdown=backoff_seconds(self.request.retries + 1, getattr(exc, "retry_after", None))
+            )
+        logger.warning("Outbound GitHub comment sync failed", extra={"comment": comment_id}, exc_info=True)
+        return "failed"
