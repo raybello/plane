@@ -19,6 +19,22 @@ type Props = {
   onChange: () => void;
 };
 
+function formatResyncSummary(installation: TGitHubInstallation): string | null {
+  const resync = installation.last_resync;
+  if (!resync) return null;
+  if (resync.status === "queued") return "Resyncing open pull requests in the background…";
+  if (resync.status === "failed") return `Last resync failed: ${resync.error || "Unknown error"}`;
+  const parts: string[] = [];
+  if (typeof resync.repositories === "number") parts.push(`${resync.repositories} repos`);
+  if (resync.pull_requests) {
+    parts.push(`${resync.pull_requests.pull_requests} open PRs`);
+    if (resync.pull_requests.closed) parts.push(`${resync.pull_requests.closed} closed/merged updated`);
+    if (resync.pull_requests.errors) parts.push(`${resync.pull_requests.errors} errors`);
+  }
+  const finished = resync.finished_at ? new Date(resync.finished_at).toLocaleString() : null;
+  return `Last resync${finished ? ` ${finished}` : ""}${parts.length ? ` · ${parts.join(", ")}` : ""}`;
+}
+
 function InstallationCard(props: {
   workspaceSlug: string;
   installation: TGitHubInstallation;
@@ -26,17 +42,24 @@ function InstallationCard(props: {
   onChange: () => void;
 }) {
   const { workspaceSlug, installation, isAdmin, onChange } = props;
-  const [busy, setBusy] = useState<"sync" | "disconnect" | null>(null);
+  const [busy, setBusy] = useState<"resync" | "disconnect" | null>(null);
+  const [includePullRequests, setIncludePullRequests] = useState(true);
   const [expanded, setExpanded] = useState(installation.repositories.length <= 6);
 
-  const sync = async () => {
-    setBusy("sync");
+  const resync = async () => {
+    setBusy("resync");
     try {
-      await githubIntegrationService.syncInstallation(workspaceSlug, installation.id);
-      setToast({ type: "success", title: "Repositories refreshed" });
+      await githubIntegrationService.resyncInstallation(workspaceSlug, installation.id, includePullRequests);
+      setToast({
+        type: "success",
+        title: includePullRequests ? "Resync started" : "Repositories resynced",
+        message: includePullRequests
+          ? "Repositories refreshed. Open pull requests are being refreshed in the background."
+          : undefined,
+      });
       onChange();
     } catch (error) {
-      setToast({ type: "error", title: "Couldn't refresh", message: (error as { error?: string })?.error });
+      setToast({ type: "error", title: "Couldn't resync", message: (error as { error?: string })?.error });
     } finally {
       setBusy(null);
     }
@@ -59,6 +82,7 @@ function InstallationCard(props: {
   };
 
   const repositories = expanded ? installation.repositories : installation.repositories.slice(0, 6);
+  const resyncSummary = formatResyncSummary(installation);
 
   return (
     <div className="rounded-lg border border-subtle bg-layer-1">
@@ -76,6 +100,17 @@ function InstallationCard(props: {
               {installation.repository_selection === "all" ? "All repositories" : "Selected repositories"}
               {installation.suspended && <span className="text-danger-primary"> · Suspended on GitHub</span>}
             </div>
+            {resyncSummary && (
+              <div
+                className={
+                  installation.last_resync?.status === "failed"
+                    ? "text-body-xs-regular text-danger-primary"
+                    : "text-body-xs-regular text-tertiary"
+                }
+              >
+                {resyncSummary}
+              </div>
+            )}
           </div>
         </div>
         {isAdmin && (
@@ -88,13 +123,23 @@ function InstallationCard(props: {
             >
               Choose repositories
             </a>
+            <label className="flex items-center gap-1.5 text-body-xs-regular text-secondary">
+              <input
+                type="checkbox"
+                checked={includePullRequests}
+                disabled={busy === "resync" || installation.suspended}
+                onChange={(event) => setIncludePullRequests(event.target.checked)}
+              />
+              Open PRs
+            </label>
             <Button
               variant="secondary"
               size="sm"
               stretch="auto"
-              loading={busy === "sync"}
-              label="Refresh"
-              onClick={() => void sync()}
+              loading={busy === "resync"}
+              disabled={installation.suspended}
+              label="Resync"
+              onClick={() => void resync()}
             />
             <Button
               variant="danger"

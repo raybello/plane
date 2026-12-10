@@ -23,6 +23,15 @@ export type TGitHubRepository = {
   html_url: string;
 };
 
+export type TInstallationResync = {
+  started_at?: string;
+  finished_at?: string | null;
+  status?: "queued" | "done" | "failed";
+  repositories?: number;
+  pull_requests?: { repositories: number; pull_requests: number; closed: number; errors: number } | null;
+  error?: string;
+};
+
 export type TGitHubInstallation = {
   id: string;
   host: string;
@@ -35,6 +44,7 @@ export type TGitHubInstallation = {
   installed_by: string | null;
   created_at: string;
   settings_url: string;
+  last_resync?: TInstallationResync | null;
   repositories: TGitHubRepository[];
 };
 
@@ -211,4 +221,20 @@ export type TImportJob = {
   created_at: string;
   started_at: string | null;
   finished_at: string | null;
+};
+
+export type TSyncError = {
+  id: string;
+  kind: "issue" | "comment";
+  error: string;
+  updated_at: string;
+  last_synced_at: string | null;
+  issue: { id: string; project_id: string; key: string; name: string } | null;
+  entity: { kind: string; repository: string; number: number | null; url: string };
+};
+
+export type TWorkspaceResetResult = {
+  links: number;
+  sync_records: number;
+  entities: number;
 };

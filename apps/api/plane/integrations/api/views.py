@@ -109,6 +109,7 @@ def serialize_installation(installation):
         "installed_by": str(installation.installed_by_id) if installation.installed_by_id else None,
         "created_at": installation.created_at,
         "settings_url": _installation_settings_url(installation),
+        "last_resync": (installation.config or {}).get("last_resync"),
         "repositories": [
             {
                 "id": str(repo.id),

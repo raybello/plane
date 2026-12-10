@@ -5,6 +5,7 @@
 """Celery tasks that process stored webhook deliveries."""
 
 import logging
+import time
 from datetime import timedelta
 
 from celery import shared_task
@@ -15,6 +16,7 @@ from django.utils import timezone
 from plane.integrations.constants import DeliveryStatus
 from plane.integrations.events.registry import EventContext, dispatch
 from plane.integrations.models import IntegrationInstallation, WebhookDelivery
+from plane.integrations.operations import delivery_log_extra
 
 logger = logging.getLogger("plane.integrations")
 
@@ -74,7 +76,9 @@ def _resolve_installation(delivery):
 def process_webhook_delivery(self, delivery_id):
     delivery = _claim(delivery_id)
     if delivery is None:
+        logger.debug("Integration delivery skipped (claimed elsewhere or finished)", extra={"delivery": delivery_id})
         return "skipped"
+    started = time.monotonic()
 
     ctx = EventContext(
         delivery=delivery,
@@ -92,17 +96,25 @@ def process_webhook_delivery(self, delivery_id):
         error = f"{exc.__class__.__name__}: {exc}"
         if not retryable or delivery.attempts >= MAX_ATTEMPTS:
             _finish(delivery, DeliveryStatus.DEAD, error)
-            logger.exception("Integration delivery failed permanently", extra={"delivery": str(delivery.id)})
+            logger.exception(
+                "Integration delivery failed permanently", extra={**delivery_log_extra(delivery), "error": error}
+            )
             return "dead"
         _finish(delivery, DeliveryStatus.FAILED, error)
         countdown = backoff_seconds(delivery.attempts, getattr(exc, "retry_after", None))
         logger.warning(
             "Integration delivery failed; retrying",
-            extra={"delivery": str(delivery.id), "countdown": countdown, "error": error},
+            extra={**delivery_log_extra(delivery), "countdown": countdown, "error": error},
         )
         raise self.retry(exc=exc, countdown=countdown)
 
-    _finish(delivery, DeliveryStatus.PROCESSED if handled else DeliveryStatus.IGNORED)
+    outcome = DeliveryStatus.PROCESSED if handled else DeliveryStatus.IGNORED
+    _finish(delivery, outcome)
+    logger.info(
+        "Integration delivery %s",
+        outcome,
+        extra={**delivery_log_extra(delivery), "duration_ms": int((time.monotonic() - started) * 1000)},
+    )
     return "processed" if handled else "ignored"
 
 
@@ -117,6 +129,38 @@ def replay_delivery(delivery: WebhookDelivery) -> None:
     delivery.attempts = 0
     delivery.save(update_fields=["status", "last_error", "attempts", "updated_at"])
     enqueue_delivery(delivery.id)
+    logger.info("Integration delivery queued for replay", extra=delivery_log_extra(delivery))
+
+
+@shared_task
+def prune_webhook_deliveries():
+    """Retention: drop processed and ignored deliveries past the configured age (queued at most hourly)."""
+    from plane.integrations.operations import prune_deliveries
+
+    return prune_deliveries()
+
+
+@shared_task(bind=True, max_retries=3, acks_late=True)
+def resync_installation_pull_requests(self, installation_id):
+    """Workspace "Resync": re-fetch open pull requests to refresh links and checks."""
+    from plane.integrations.models import IntegrationInstallation
+    from plane.integrations.operations import resync_pull_requests, set_resync_status
+
+    installation = IntegrationInstallation.objects.select_related("workspace").filter(pk=installation_id).first()
+    if installation is None:
+        return "missing"
+    extra = {"installation": installation.external_installation_id, "workspace": str(installation.workspace_id)}
+    try:
+        stats = resync_pull_requests(installation)
+    except Exception as exc:  # noqa: BLE001 - the outcome is shown on the workspace page
+        set_resync_status(installation, status="failed", finished_at=timezone.now().isoformat(), error=str(exc)[:500])
+        logger.warning("GitHub installation resync failed", extra=extra, exc_info=True)
+        return "failed"
+    set_resync_status(
+        installation, status="done", finished_at=timezone.now().isoformat(), error="", pull_requests=stats
+    )
+    logger.info("GitHub installation resynced", extra={**extra, **stats})
+    return stats
 
 
 @shared_task(bind=True, max_retries=5, acks_late=True)

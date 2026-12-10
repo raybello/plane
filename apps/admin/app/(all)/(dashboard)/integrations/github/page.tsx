@@ -19,6 +19,7 @@ import { CreateAppForm } from "./create-form";
 import { ManualCredentialsForm } from "./manual-form";
 import { githubAppService } from "./service";
 import type { TGitHubAppStatus } from "./service";
+import { GitHubAdminTabs } from "./tabs";
 
 function StatusRow({ label, value }: { label: string; value: string }) {
   return (
@@ -174,6 +175,7 @@ function GitHubAppPage(_props: Route.ComponentProps) {
           "Create the GitHub App that links work items with branches, pull requests, commits and GitHub issues in every workspace.",
       }}
     >
+      <GitHubAdminTabs active="setup" />
       {error ? (
         <div className="text-body-sm-regular text-danger-primary">{(error as Error).message}</div>
       ) : !status ? (
