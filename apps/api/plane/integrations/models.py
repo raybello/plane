@@ -274,6 +274,9 @@ class SyncRecord(IntegrationBaseModel):
     last_origin = models.CharField(max_length=16, choices=SyncOrigin.choices, blank=True, default="")
     # {"title": "2026-12-09T10:00:00Z", ...} for field-level last-writer-wins.
     field_timestamps = models.JSONField(default=dict, blank=True)
+    # The last values both sides agreed on (in GitHub terms), so each side's own edits can be told apart.
+    snapshot = models.JSONField(default=dict, blank=True)
+    last_error = models.TextField(blank=True, default="")
 
     class Meta:
         db_table = "integration_sync_records"

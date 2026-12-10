@@ -13,4 +13,5 @@ class IntegrationsConfig(AppConfig):
 
     def ready(self):
         # Register the built-in event handlers with the router.
+        from plane.integrations import signals  # noqa: F401
         from plane.integrations.github import handlers  # noqa: F401

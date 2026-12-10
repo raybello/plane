@@ -4,7 +4,7 @@
 
 from django.urls import path
 
-from plane.integrations.api import automation, development, views
+from plane.integrations.api import automation, development, issue_sync, views
 from plane.integrations.webhooks.views import github_webhook
 
 urlpatterns = [
@@ -65,6 +65,21 @@ urlpatterns = [
         "workspaces/<str:slug>/projects/<uuid:project_id>/github/badges/",
         development.ProjectPullRequestBadgesEndpoint.as_view(),
         name="integrations-project-github-badges",
+    ),
+    path(
+        "workspaces/<str:slug>/github/issue-sync/",
+        issue_sync.IssueSyncMappingsEndpoint.as_view(),
+        name="integrations-ws-github-issue-sync",
+    ),
+    path(
+        "workspaces/<str:slug>/github/issue-sync/<uuid:pk>/",
+        issue_sync.IssueSyncMappingDetailEndpoint.as_view(),
+        name="integrations-ws-github-issue-sync-detail",
+    ),
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/issues/<uuid:issue_id>/github/create-issue/",
+        issue_sync.IssueCreateOnGitHubEndpoint.as_view(),
+        name="integrations-issue-github-create",
     ),
     # Work item development panel
     path(

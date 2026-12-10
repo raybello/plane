@@ -13,6 +13,7 @@ import { githubIntegrationService } from "@/services/integrations/github-integra
 // local
 import { GitHubPullRequestAutomation } from "./automation";
 import { GitHubInstallations } from "./installations";
+import { GitHubIssueSync } from "./issue-sync";
 import { GitHubPersonalAccount } from "./personal-account";
 import { GitHubLinkingPreferences } from "./preferences";
 import { GitHubUserMappings } from "./user-mappings";
@@ -74,6 +75,7 @@ export function GitHubIntegrationRoot({ workspaceSlug }: { workspaceSlug: string
         <GitHubLinkingPreferences workspaceSlug={workspaceSlug} isAdmin={data.is_admin} />
       )}
       {data.installations.length > 0 && <GitHubPullRequestAutomation workspaceSlug={workspaceSlug} />}
+      {data.is_admin && data.installations.length > 0 && <GitHubIssueSync workspaceSlug={workspaceSlug} />}
       {data.is_admin && data.installations.length > 0 && <GitHubUserMappings workspaceSlug={workspaceSlug} />}
     </div>
   );
