@@ -13,7 +13,6 @@ from plane.integrations.constants import EntityKind, Provider
 from plane.integrations.events.registry import EventContext, on
 from plane.integrations.github.client import GitHubClient
 from plane.integrations.github.installations import upsert_repository
-from plane.integrations.github.linkback import sync_linkback
 from plane.integrations.linking.service import LinkChanges, parser_for, reconcile_links
 from plane.integrations.models import ExternalEntity, IntegrationRepository
 from plane.integrations.users import find_plane_user
@@ -145,10 +144,11 @@ def handle_pull_request(ctx: EventContext):
     entity, is_current = upsert_pull_request(repository, pr)
     ctx.shared["pull_request"] = entity  # later handlers (automation) read it
     if not is_current:
+        ctx.shared["stale"] = True
         return {"entity": str(entity.id), "stale": True}
     changes = link_pull_request(ctx, entity, pr)
     ctx.shared["link_changes"] = changes
-    sync_linkback(entity, installation_client(ctx))
+    # The linkback comment is written last (see pr_automation.finish_pull_request) so it shows post-automation state.
     return {"entity": str(entity.id), "linked": len(changes.created), "unlinked": len(changes.removed)}
 
 

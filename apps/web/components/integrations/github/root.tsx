@@ -11,6 +11,7 @@ import { setToast } from "@plane/blocks/toast";
 // services
 import { githubIntegrationService } from "@/services/integrations/github-integration.service";
 // local
+import { GitHubPullRequestAutomation } from "./automation";
 import { GitHubInstallations } from "./installations";
 import { GitHubPersonalAccount } from "./personal-account";
 import { GitHubLinkingPreferences } from "./preferences";
@@ -72,6 +73,7 @@ export function GitHubIntegrationRoot({ workspaceSlug }: { workspaceSlug: string
       {data.installations.length > 0 && (
         <GitHubLinkingPreferences workspaceSlug={workspaceSlug} isAdmin={data.is_admin} />
       )}
+      {data.installations.length > 0 && <GitHubPullRequestAutomation workspaceSlug={workspaceSlug} />}
       {data.is_admin && data.installations.length > 0 && <GitHubUserMappings workspaceSlug={workspaceSlug} />}
     </div>
   );

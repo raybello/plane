@@ -6,12 +6,15 @@
 
 import { API_BASE_URL } from "@plane/constants";
 import type {
+  TAutomationRule,
+  TAutomationSummary,
   TDevelopmentLink,
   TDevelopmentResponse,
   TGitHubAccount,
   TGitHubInstallation,
   TGitHubSettings,
   TGitHubUserMapping,
+  TProjectAutomation,
   TWorkspaceGitHub,
 } from "@/components/integrations/github/types";
 import { APIService } from "@/services/api.service";
@@ -63,6 +66,24 @@ export class GitHubIntegrationService extends APIService {
 
   updateSettings(workspaceSlug: string, data: Partial<TGitHubSettings>): Promise<TGitHubSettings> {
     return unwrap(this.patch(`/api/integrations/workspaces/${workspaceSlug}/github/settings/`, data));
+  }
+
+  getAutomationSummary(workspaceSlug: string): Promise<TAutomationSummary[]> {
+    return unwrap(this.get(`/api/integrations/workspaces/${workspaceSlug}/github/automation/`));
+  }
+
+  getProjectAutomation(workspaceSlug: string, projectId: string): Promise<TProjectAutomation> {
+    return unwrap(this.get(`/api/integrations/workspaces/${workspaceSlug}/projects/${projectId}/github/automation/`));
+  }
+
+  saveProjectAutomation(
+    workspaceSlug: string,
+    projectId: string,
+    data: { enabled: boolean; prevent_backwards: boolean; rules: TAutomationRule[] }
+  ): Promise<TProjectAutomation> {
+    return unwrap(
+      this.put(`/api/integrations/workspaces/${workspaceSlug}/projects/${projectId}/github/automation/`, data)
+    );
   }
 
   getDevelopment(workspaceSlug: string, projectId: string, issueId: string): Promise<TDevelopmentResponse> {
