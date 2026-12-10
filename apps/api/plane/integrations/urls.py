@@ -4,7 +4,7 @@
 
 from django.urls import path
 
-from plane.integrations.api import automation, development, historical_import, issue_sync, views
+from plane.integrations.api import automation, development, historical_import, issue_sync, operations, views
 from plane.integrations.webhooks.views import github_webhook
 
 urlpatterns = [
@@ -16,6 +16,49 @@ urlpatterns = [
         "github/app/manifest/callback/",
         views.GitHubAppManifestCallbackEndpoint.as_view(),
         name="integrations-github-manifest-callback",
+    ),
+    # Instance health (God Mode)
+    path("github/health/", operations.IntegrationHealthEndpoint.as_view(), name="integrations-github-health"),
+    path(
+        "github/health/deliveries/",
+        operations.DeliveryListEndpoint.as_view(),
+        name="integrations-github-health-deliveries",
+    ),
+    path(
+        "github/health/deliveries/replay/",
+        operations.DeliveryBulkReplayEndpoint.as_view(),
+        name="integrations-github-health-bulk-replay",
+    ),
+    path(
+        "github/health/deliveries/prune/",
+        operations.DeliveryPruneEndpoint.as_view(),
+        name="integrations-github-health-prune",
+    ),
+    path(
+        "github/health/deliveries/<uuid:pk>/",
+        operations.DeliveryDetailEndpoint.as_view(),
+        name="integrations-github-health-delivery",
+    ),
+    path(
+        "github/health/deliveries/<uuid:pk>/replay/",
+        operations.DeliveryReplayEndpoint.as_view(),
+        name="integrations-github-health-replay",
+    ),
+    path(
+        "github/health/hook-deliveries/",
+        operations.GitHubHookDeliveriesEndpoint.as_view(),
+        name="integrations-github-health-hook-deliveries",
+    ),
+    path(
+        "github/health/hook-deliveries/<int:hook_delivery_id>/redeliver/",
+        operations.GitHubHookRedeliverEndpoint.as_view(),
+        name="integrations-github-health-redeliver",
+    ),
+    path("github/health/test/", operations.GitHubHookTestEndpoint.as_view(), name="integrations-github-health-test"),
+    path(
+        "github/health/rate-limits/",
+        operations.RateLimitEndpoint.as_view(),
+        name="integrations-github-health-rate-limits",
     ),
     # Browser callbacks from GitHub
     path(
@@ -35,6 +78,31 @@ urlpatterns = [
         "workspaces/<str:slug>/github/installations/<uuid:pk>/",
         views.WorkspaceGitHubInstallationEndpoint.as_view(),
         name="integrations-ws-github-installation",
+    ),
+    path(
+        "workspaces/<str:slug>/github/installations/<uuid:pk>/resync/",
+        operations.InstallationResyncEndpoint.as_view(),
+        name="integrations-ws-github-installation-resync",
+    ),
+    path(
+        "workspaces/<str:slug>/github/sync-errors/",
+        operations.SyncErrorsEndpoint.as_view(),
+        name="integrations-ws-github-sync-errors",
+    ),
+    path(
+        "workspaces/<str:slug>/github/sync-errors/retry/",
+        operations.SyncErrorRetryAllEndpoint.as_view(),
+        name="integrations-ws-github-sync-errors-retry",
+    ),
+    path(
+        "workspaces/<str:slug>/github/sync-errors/<uuid:pk>/",
+        operations.SyncErrorDetailEndpoint.as_view(),
+        name="integrations-ws-github-sync-error",
+    ),
+    path(
+        "workspaces/<str:slug>/github/reset/",
+        operations.WorkspaceResetEndpoint.as_view(),
+        name="integrations-ws-github-reset",
     ),
     path(
         "workspaces/<str:slug>/github/user-mappings/",

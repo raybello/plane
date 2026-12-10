@@ -20,7 +20,9 @@ import type {
   TIssueSyncOptions,
   TProjectAutomation,
   TPullRequestBadges,
+  TSyncError,
   TWorkspaceGitHub,
+  TWorkspaceResetResult,
 } from "@/components/integrations/github/types";
 import { APIService } from "@/services/api.service";
 
@@ -51,6 +53,34 @@ export class GitHubIntegrationService extends APIService {
 
   disconnectInstallation(workspaceSlug: string, installationId: string): Promise<void> {
     return unwrap(this.delete(`/api/integrations/workspaces/${workspaceSlug}/github/installations/${installationId}/`));
+  }
+
+  resyncInstallation(workspaceSlug: string, installationId: string, pullRequests = true): Promise<TGitHubInstallation> {
+    return unwrap(
+      this.post(`/api/integrations/workspaces/${workspaceSlug}/github/installations/${installationId}/resync/`, {
+        pull_requests: pullRequests,
+      })
+    );
+  }
+
+  listSyncErrors(workspaceSlug: string): Promise<TSyncError[]> {
+    return unwrap(this.get(`/api/integrations/workspaces/${workspaceSlug}/github/sync-errors/`));
+  }
+
+  retrySyncError(workspaceSlug: string, recordId: string): Promise<{ retried: string }> {
+    return unwrap(this.post(`/api/integrations/workspaces/${workspaceSlug}/github/sync-errors/${recordId}/`));
+  }
+
+  dismissSyncError(workspaceSlug: string, recordId: string): Promise<void> {
+    return unwrap(this.delete(`/api/integrations/workspaces/${workspaceSlug}/github/sync-errors/${recordId}/`));
+  }
+
+  retryAllSyncErrors(workspaceSlug: string): Promise<{ retried: number }> {
+    return unwrap(this.post(`/api/integrations/workspaces/${workspaceSlug}/github/sync-errors/retry/`));
+  }
+
+  resetWorkspace(workspaceSlug: string, confirm: string): Promise<TWorkspaceResetResult> {
+    return unwrap(this.post(`/api/integrations/workspaces/${workspaceSlug}/github/reset/`, { confirm }));
   }
 
   listUserMappings(workspaceSlug: string): Promise<TGitHubUserMapping[]> {

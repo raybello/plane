@@ -22,6 +22,7 @@ export default [
     route("ai", "./(all)/(dashboard)/ai/page.tsx"),
     route("image", "./(all)/(dashboard)/image/page.tsx"),
     route("integrations/github", "./(all)/(dashboard)/integrations/github/page.tsx"),
+    route("integrations/github/health", "./(all)/(dashboard)/integrations/github/health/page.tsx"),
   ]),
   // Catch-all route for 404 handling - must be last
   route("*", "./components/404.tsx"),

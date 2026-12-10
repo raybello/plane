@@ -66,3 +66,12 @@ def fake_redis(monkeypatch):
     monkeypatch.setattr("plane.integrations.github.client._redis", lambda: fake)
     monkeypatch.setattr("plane.integrations.state._redis", lambda: fake)
     return fake
+
+
+@pytest.fixture(autouse=True)
+def no_opportunistic_prune():
+    """Webhook ingress queues a retention prune at most hourly; keep it out of unrelated tests."""
+    from unittest.mock import patch
+
+    with patch("plane.integrations.webhooks.views.schedule_prune", return_value=False):
+        yield

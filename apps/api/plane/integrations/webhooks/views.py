@@ -22,6 +22,7 @@ from plane.integrations.conf import get_github_app_credentials, is_github_integr
 from plane.integrations.constants import GITHUB_DOT_COM, Provider
 from plane.integrations.github.signature import verify_signature
 from plane.integrations.models import WebhookDelivery
+from plane.integrations.operations import schedule_prune
 from plane.integrations.tasks import enqueue_delivery
 
 logger = logging.getLogger("plane.integrations")
@@ -92,6 +93,16 @@ def github_webhook(request: HttpRequest) -> JsonResponse:
             enqueue_delivery(delivery.id)
     except IntegrityError:
         # GitHub redelivery (or a retry after our 202 was lost): already stored.
+        logger.info(
+            "Duplicate GitHub delivery ignored",
+            extra={"github_delivery": delivery_id[:64], "event": event, "installation": installation_id},
+        )
         return JsonResponse({"status": "duplicate"}, status=200)
 
+    logger.debug(
+        "GitHub delivery stored",
+        extra={"delivery": str(delivery.id), "github_delivery": delivery.delivery_id, "event": event},
+    )
+    # Retention runs opportunistically here (at most hourly), so no beat schedule is needed.
+    schedule_prune()
     return JsonResponse({"status": "accepted", "id": str(delivery.id)}, status=202)
