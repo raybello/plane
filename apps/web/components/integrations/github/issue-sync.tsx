@@ -69,7 +69,7 @@ function HistoricalImport(props: { workspaceSlug: string; mappingId: string }) {
     `GITHUB_ISSUE_IMPORTS_${workspaceSlug}_${mappingId}`,
     () => githubIntegrationService.listIssueImports(workspaceSlug, mappingId),
     {
-      refreshInterval: (current) => (current?.jobs.some((job) => ACTIVE_IMPORT_STATUSES.has(job.status)) ? 3000 : 0),
+      refreshInterval: (current) => (current?.jobs?.some((job) => ACTIVE_IMPORT_STATUSES.has(job.status)) ? 3000 : 0),
     }
   );
   const [stateFilter, setStateFilter] = useState<"open" | "closed" | "all">("open");

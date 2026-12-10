@@ -12,7 +12,6 @@ import { setToast } from "@plane/blocks/toast";
 // components
 import { PageWrapper } from "@/components/common/page-wrapper";
 // local
-import { inputClassName } from "../create-form";
 import { GitHubAdminTabs } from "../tabs";
 import type { Route } from "./+types/page";
 import { DeliveriesTable } from "./deliveries-table";
@@ -97,7 +96,7 @@ function RetentionControls(props: { days: number; onUpdated: () => void }) {
           min={1}
           max={365}
           aria-label="Retention days"
-          className={`${inputClassName} w-24`}
+          className="w-24 rounded-md border border-subtle bg-surface-1 px-3 py-1.5 text-body-sm-regular text-primary focus:border-accent-strong focus:outline-none"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
         />

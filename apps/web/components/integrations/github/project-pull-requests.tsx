@@ -184,7 +184,7 @@ export function ProjectPullRequestsView({ workspaceSlug, projectId }: { workspac
               }}
               placeholder="Search title, #number, author"
               aria-label="Search pull requests"
-              className={`${selectClassName} w-52`}
+              className={`${selectClassName} w-64`}
             />
           </form>
 
