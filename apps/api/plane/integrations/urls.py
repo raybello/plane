@@ -4,7 +4,7 @@
 
 from django.urls import path
 
-from plane.integrations.api import views
+from plane.integrations.api import development, views
 from plane.integrations.webhooks.views import github_webhook
 
 urlpatterns = [
@@ -45,6 +45,22 @@ urlpatterns = [
         "workspaces/<str:slug>/github/user-mappings/<uuid:pk>/",
         views.WorkspaceGitHubUserMappingDetailEndpoint.as_view(),
         name="integrations-ws-github-user-mapping",
+    ),
+    path(
+        "workspaces/<str:slug>/github/settings/",
+        development.WorkspaceGitHubSettingsEndpoint.as_view(),
+        name="integrations-ws-github-settings",
+    ),
+    # Work item development panel
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/issues/<uuid:issue_id>/development/",
+        development.IssueDevelopmentEndpoint.as_view(),
+        name="integrations-issue-development",
+    ),
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/issues/<uuid:issue_id>/development/<uuid:link_id>/",
+        development.IssueDevelopmentLinkEndpoint.as_view(),
+        name="integrations-issue-development-link",
     ),
     # Current user
     path("users/me/github/", views.UserGitHubAccountEndpoint.as_view(), name="integrations-me-github"),

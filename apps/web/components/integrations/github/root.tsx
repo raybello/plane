@@ -13,6 +13,7 @@ import { githubIntegrationService } from "@/services/integrations/github-integra
 // local
 import { GitHubInstallations } from "./installations";
 import { GitHubPersonalAccount } from "./personal-account";
+import { GitHubLinkingPreferences } from "./preferences";
 import { GitHubUserMappings } from "./user-mappings";
 
 const RESULT_MESSAGES: Record<string, string> = {
@@ -68,6 +69,9 @@ export function GitHubIntegrationRoot({ workspaceSlug }: { workspaceSlug: string
         nextPath={`/${workspaceSlug}/settings/integrations/`}
         onChange={refresh}
       />
+      {data.installations.length > 0 && (
+        <GitHubLinkingPreferences workspaceSlug={workspaceSlug} isAdmin={data.is_admin} />
+      )}
       {data.is_admin && data.installations.length > 0 && <GitHubUserMappings workspaceSlug={workspaceSlug} />}
     </div>
   );

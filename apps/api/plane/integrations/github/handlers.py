@@ -12,7 +12,7 @@ from plane.integrations.constants import Provider
 from plane.integrations.events.registry import EventContext, on
 
 # Feature handler modules register themselves on import.
-from plane.integrations.github import installations  # noqa: E402,F401
+from plane.integrations.github import installations, pull_requests  # noqa: E402,F401
 
 logger = logging.getLogger("plane.integrations")
 

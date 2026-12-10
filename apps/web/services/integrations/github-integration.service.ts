@@ -6,8 +6,11 @@
 
 import { API_BASE_URL } from "@plane/constants";
 import type {
+  TDevelopmentLink,
+  TDevelopmentResponse,
   TGitHubAccount,
   TGitHubInstallation,
+  TGitHubSettings,
   TGitHubUserMapping,
   TWorkspaceGitHub,
 } from "@/components/integrations/github/types";
@@ -52,6 +55,42 @@ export class GitHubIntegrationService extends APIService {
 
   removeUserMapping(workspaceSlug: string, mappingId: string): Promise<void> {
     return unwrap(this.delete(`/api/integrations/workspaces/${workspaceSlug}/github/user-mappings/${mappingId}/`));
+  }
+
+  getSettings(workspaceSlug: string): Promise<TGitHubSettings> {
+    return unwrap(this.get(`/api/integrations/workspaces/${workspaceSlug}/github/settings/`));
+  }
+
+  updateSettings(workspaceSlug: string, data: Partial<TGitHubSettings>): Promise<TGitHubSettings> {
+    return unwrap(this.patch(`/api/integrations/workspaces/${workspaceSlug}/github/settings/`, data));
+  }
+
+  getDevelopment(workspaceSlug: string, projectId: string, issueId: string): Promise<TDevelopmentResponse> {
+    return unwrap(
+      this.get(`/api/integrations/workspaces/${workspaceSlug}/projects/${projectId}/issues/${issueId}/development/`)
+    );
+  }
+
+  linkPullRequest(
+    workspaceSlug: string,
+    projectId: string,
+    issueId: string,
+    data: { url: string; link_type: string }
+  ): Promise<TDevelopmentLink> {
+    return unwrap(
+      this.post(
+        `/api/integrations/workspaces/${workspaceSlug}/projects/${projectId}/issues/${issueId}/development/`,
+        data
+      )
+    );
+  }
+
+  unlink(workspaceSlug: string, projectId: string, issueId: string, linkId: string): Promise<void> {
+    return unwrap(
+      this.delete(
+        `/api/integrations/workspaces/${workspaceSlug}/projects/${projectId}/issues/${issueId}/development/${linkId}/`
+      )
+    );
   }
 
   getMyAccount(): Promise<{ account: TGitHubAccount | null }> {

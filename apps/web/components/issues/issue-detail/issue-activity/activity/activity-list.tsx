@@ -4,6 +4,7 @@
  * See the LICENSE file for details.
  */
 
+import { IssueGitHubActivity } from "@/components/integrations/github/activity";
 import { observer } from "mobx-react";
 // helpers
 import { getValidKeysFromObject } from "@plane/utils";
@@ -91,6 +92,8 @@ export const IssueActivityItem = observer(function IssueActivityItem(props: TIss
     case "intake":
     case "inbox":
       return <IssueInboxActivity {...componentDefaultProps} />;
+    case "github":
+      return <IssueGitHubActivity {...componentDefaultProps} />;
     default:
       return null;
   }
