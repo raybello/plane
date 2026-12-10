@@ -15,6 +15,7 @@ import type {
   TGitHubSettings,
   TGitHubUserMapping,
   TProjectAutomation,
+  TPullRequestBadges,
   TWorkspaceGitHub,
 } from "@/components/integrations/github/types";
 import { APIService } from "@/services/api.service";
@@ -84,6 +85,10 @@ export class GitHubIntegrationService extends APIService {
     return unwrap(
       this.put(`/api/integrations/workspaces/${workspaceSlug}/projects/${projectId}/github/automation/`, data)
     );
+  }
+
+  getPullRequestBadges(workspaceSlug: string, projectId: string): Promise<TPullRequestBadges> {
+    return unwrap(this.get(`/api/integrations/workspaces/${workspaceSlug}/projects/${projectId}/github/badges/`));
   }
 
   getDevelopment(workspaceSlug: string, projectId: string, issueId: string): Promise<TDevelopmentResponse> {

@@ -175,6 +175,44 @@ class IssueDevelopmentLinkEndpoint(SessionAPIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+BADGE_PRIORITY = {"open": 0, "draft": 1, "merged": 2, "closed": 3}
+
+
+class ProjectPullRequestBadgesEndpoint(SessionAPIView):
+    """Per work item PR summary for list and board views: one request per project."""
+
+    def get(self, request, slug, project_id):
+        workspace, ws_role = workspace_role(request.user, slug)
+        if workspace is None:
+            return forbidden()
+        if (
+            ws_role != ADMIN
+            and not ProjectMember.objects.filter(project_id=project_id, member=request.user, is_active=True).exists()
+        ):
+            return forbidden()
+        if not is_github_integration_enabled():
+            return Response({"enabled": False, "items": {}})
+        links = WorkItemExternalLink.objects.filter(
+            project_id=project_id,
+            workspace=workspace,
+            is_skipped=False,
+            entity__kind=EntityKind.PULL_REQUEST,
+            link_type__in=[LinkType.CLOSES, LinkType.CONTRIBUTES],
+        ).values("issue_id", "entity__state", "entity__data__checks__state")
+        items = {}
+        for link in links:
+            key = str(link["issue_id"])
+            item = items.setdefault(key, {"count": 0, "state": "closed", "checks": None})
+            item["count"] += 1
+            state = link["entity__state"]
+            if BADGE_PRIORITY.get(state, 9) < BADGE_PRIORITY.get(item["state"], 9):
+                item["state"] = state
+            if state in ("open", "draft") and link["entity__data__checks__state"]:
+                if item["checks"] != "failure":
+                    item["checks"] = link["entity__data__checks__state"]
+        return Response({"enabled": True, "items": items})
+
+
 class WorkspaceGitHubSettingsEndpoint(SessionAPIView):
     def get(self, request, slug):
         workspace, role = workspace_role(request.user, slug)

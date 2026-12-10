@@ -4,6 +4,7 @@
  * See the LICENSE file for details.
  */
 
+import { useState } from "react";
 import { GitBranchOutline, GitCommitOutline, GitMergeOutline, GitPullRequestOutline } from "@makeplane/propel/icons";
 import { Tooltip } from "@makeplane/propel/components/tooltip";
 import { calculateTimeAgo, cn } from "@plane/utils";
@@ -58,6 +59,7 @@ export function DevelopmentEntityRow({ link, canEdit, onUnlink }: Props) {
         : entity.external_id;
   const prefix = entity.number ? `#${entity.number}` : entity.kind === "commit" ? entity.external_id.slice(0, 7) : "";
   const reviews = Object.entries(data.reviews ?? {});
+  const [showChecks, setShowChecks] = useState(false);
 
   return (
     <div className="group flex items-start gap-2 rounded-md px-2 py-1.5 hover:bg-layer-1">
@@ -101,15 +103,43 @@ export function DevelopmentEntityRow({ link, canEdit, onUnlink }: Props) {
                   : `${data.checks.total} checks ${data.checks.state}`
               }
             >
-              <span className="inline-flex items-center gap-1">
+              <button
+                type="button"
+                className="inline-flex items-center gap-1 hover:text-primary"
+                aria-expanded={showChecks}
+                onClick={() => setShowChecks((value) => !value)}
+              >
                 · <span className={cn("inline-block size-2 rounded-full", CHECK_STYLE[data.checks.state])} />
                 checks
-              </span>
+              </button>
             </Tooltip>
           )}
           {entity.updated_at && <span>· {calculateTimeAgo(entity.updated_at)}</span>}
         </div>
-        {(reviews.length > 0 || (data.requested_teams?.length ?? 0) > 0) && (
+        {showChecks && data.checks && (
+          <ul className="mt-1 space-y-0.5">
+            {data.checks.items.map((check) => (
+              <li key={`${check.name}-${check.url}`} className="flex items-center gap-1.5 text-caption-sm-regular">
+                <span className={cn("inline-block size-1.5 shrink-0 rounded-full", CHECK_STYLE[check.state])} />
+                {check.url ? (
+                  <a
+                    href={check.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="truncate text-secondary hover:underline"
+                  >
+                    {check.name}
+                  </a>
+                ) : (
+                  <span className="truncate text-secondary">{check.name}</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        {(reviews.length > 0 ||
+          (data.requested_teams?.length ?? 0) > 0 ||
+          (data.requested_reviewers?.length ?? 0) > 0) && (
           <div className="mt-1 flex flex-wrap items-center gap-1">
             {reviews.map(([login, review]) => (
               <Tooltip key={login} label={`${login}: ${review.state.toLowerCase().replace("_", " ")}`}>
@@ -124,6 +154,13 @@ export function DevelopmentEntityRow({ link, canEdit, onUnlink }: Props) {
                 </span>
               </Tooltip>
             ))}
+            {data.requested_reviewers
+              ?.filter((login) => !data.reviews?.[login])
+              .map((login) => (
+                <span key={login} className="rounded-sm bg-layer-2 px-1 text-caption-sm-regular text-tertiary">
+                  @{login} · requested
+                </span>
+              ))}
             {data.requested_teams?.map((team) => (
               <span key={team} className="rounded-sm bg-layer-2 px-1 text-caption-sm-regular text-secondary">
                 review requested: {team}

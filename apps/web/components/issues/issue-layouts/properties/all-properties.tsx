@@ -16,6 +16,8 @@ import {
   CyclesOutline,
   DueDateOutline,
   EstimateOutline,
+  GitMergeOutline,
+  GitPullRequestOutline,
   LinkOutline,
   ModuleOutline,
   StartDateOutline,
@@ -46,6 +48,7 @@ import {
 } from "@plane/utils";
 // components
 import { CycleSelect } from "@/components/dropdowns/cycle/cycle-select";
+import { pullRequestBadgeLabel, usePullRequestBadge } from "@/components/integrations/github/pull-request-badge";
 import { EstimateSelect, getEstimatePointDisplayValue } from "@/components/dropdowns/estimate/estimate-select";
 import { MemberSelect } from "@/components/dropdowns/member/member-select";
 import { ModuleSelect } from "@/components/dropdowns/module/module-select";
@@ -127,6 +130,7 @@ export const IssueProperties = observer(function IssueProperties(props: IIssuePr
   // router
   const router = useAppRouter();
   const { workspaceSlug, projectId } = useParams();
+  const pullRequestBadge = usePullRequestBadge(workspaceSlug?.toString(), issue.project_id, issue.id);
 
   // derived values
   const stateDetails = getStateById(issue.state_id);
@@ -620,6 +624,36 @@ export const IssueProperties = observer(function IssueProperties(props: IIssuePr
         icon: <Icon icon={LinkOutline} />,
         label: t("common.links"),
         preview: `${issue.link_count}`,
+        onSelect: () => router.push(workItemLink),
+      },
+    });
+  }
+
+  // linked GitHub pull requests (shown with links)
+  if (isShown("link") && pullRequestBadge) {
+    const prLabel = pullRequestBadgeLabel(pullRequestBadge);
+    entries.push({
+      key: "github_pull_requests",
+      hidePriority: getWorkItemPropertyHidePriority("link"),
+      measureKey: `${pullRequestBadge.count}-${pullRequestBadge.state}-${pullRequestBadge.checks}`,
+      chip: (
+        <WorkItemPropertyCountChip
+          icon={pullRequestBadge.state === "merged" ? GitMergeOutline : GitPullRequestOutline}
+          count={pullRequestBadge.count}
+          label={prLabel}
+          tooltipDisabled={isMobile}
+          onFocus={handleEventPropagation}
+          onClick={(e) => {
+            e.stopPropagation();
+            e.preventDefault();
+            router.push(workItemLink);
+          }}
+        />
+      ),
+      menuRow: {
+        icon: <Icon icon={GitPullRequestOutline} />,
+        label: prLabel,
+        preview: `${pullRequestBadge.count}`,
         onSelect: () => router.push(workItemLink),
       },
     });

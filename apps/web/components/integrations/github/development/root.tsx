@@ -33,7 +33,7 @@ export function IssueDevelopmentSection(props: Props) {
   const { data, mutate } = useSWR(
     workspaceSlug && projectId && issueId ? developmentKey(issueId) : null,
     () => githubIntegrationService.getDevelopment(workspaceSlug, projectId, issueId),
-    { revalidateOnFocus: true, refreshInterval: 60_000 }
+    { revalidateOnFocus: true, refreshInterval: 20_000 }
   );
   const [adding, setAdding] = useState(false);
   const [url, setUrl] = useState("");
