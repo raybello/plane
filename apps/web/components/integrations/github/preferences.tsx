@@ -137,6 +137,28 @@ export function GitHubLinkingPreferences({ workspaceSlug, isAdmin }: { workspace
           </div>
         </Row>
         <Row
+          title="Close pull requests of cancelled work items"
+          description="When a work item is cancelled or marked a duplicate, close its open pull requests — unless another open work item still needs them."
+        >
+          <input
+            type="checkbox"
+            aria-label="Close pull requests of cancelled work items"
+            checked={data.close_prs_on_cancel}
+            disabled={!isAdmin}
+            onChange={(event) => void update({ close_prs_on_cancel: event.target.checked })}
+          />
+        </Row>
+        <Row
+          title="Merged outside GitHub label"
+          description="For merge queues outside GitHub: closing a pull request with this label counts as merged."
+        >
+          <TemplateInput
+            value={data.externally_merged_label}
+            disabled={!isAdmin}
+            onSave={(value) => void update({ externally_merged_label: value })}
+          />
+        </Row>
+        <Row
           title="GitHub autolinks"
           description="Turn work item IDs on GitHub (SBX-12) into links to Plane on every connected repository. Needs the GitHub App's repository administration permission."
         >

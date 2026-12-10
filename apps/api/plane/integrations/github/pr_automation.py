@@ -9,6 +9,7 @@ the up-to-date entity and its links are current.
 """
 
 import logging
+import re
 from typing import List, Optional
 
 from plane.integrations.automation.engine import STAGE, apply_event
@@ -19,6 +20,7 @@ from plane.integrations.github.errors import GitHubError
 from plane.integrations.github.linkback import sync_linkback
 from plane.integrations.github.pull_requests import repository_for, upsert_pull_request
 from plane.integrations.models import ExternalEntity
+from plane.integrations.preferences import get_settings
 
 logger = logging.getLogger("plane.integrations")
 
@@ -66,6 +68,13 @@ def check_ready_to_merge(ctx: EventContext, entity: ExternalEntity, client: Opti
     return False
 
 
+def externally_merged(ctx: EventContext, pr) -> bool:
+    """A PR closed by an external merge queue counts as merged when it carries the configured label."""
+    label = (get_settings(ctx.installation.workspace_id)["externally_merged_label"] or "").lower()
+    names = {(item.get("name") or "").lower() for item in pr.get("labels") or []}
+    return bool(label) and label in names
+
+
 @on(Provider.GITHUB, "pull_request")
 @on(Provider.GITHUB_ENTERPRISE, "pull_request")
 def automate_pull_request(ctx: EventContext):
@@ -79,7 +88,11 @@ def automate_pull_request(ctx: EventContext):
     if action == "opened":
         moved += apply_event(entity, PREvent.DRAFT_OPENED if pr.get("draft") else PREvent.OPENED, _bot(ctx))
     elif action == "closed":
-        moved += apply_event(entity, PREvent.MERGED if pr.get("merged") else PREvent.CLOSED, _bot(ctx))
+        merged = bool(pr.get("merged")) or externally_merged(ctx, pr)
+        if merged and entity.state != "merged":
+            entity.state = "merged"
+            entity.save(update_fields=["state", "updated_at"])
+        moved += apply_event(entity, PREvent.MERGED if merged else PREvent.CLOSED, _bot(ctx))
     elif action in PR_ACTION_EVENTS:
         moved += apply_event(entity, PR_ACTION_EVENTS[action], _bot(ctx))
 
@@ -176,3 +189,30 @@ def automate_status(ctx: EventContext):
     )
     ready = [check_ready_to_merge(ctx, entity) for entity in entities]
     return {"ready": sum(ready)}
+
+
+MERGE_QUEUE_REF = re.compile(r"/pr-(\d+)-[0-9a-f]+$")
+
+
+@on(Provider.GITHUB, "merge_group")
+@on(Provider.GITHUB_ENTERPRISE, "merge_group")
+def automate_merge_group(ctx: EventContext):
+    """GitHub merge queue: a queued PR is ready to merge; leaving the queue unmerged clears the flag.
+    (The merge itself arrives as pull_request.closed with merged=true.)"""
+    if ctx.installation is None:
+        return "unlinked"
+    repository = repository_for(ctx)
+    group = ctx.payload.get("merge_group") or {}
+    match = MERGE_QUEUE_REF.search(group.get("head_ref") or "")
+    if repository is None or not match:
+        return "ignored"
+    entity = ExternalEntity.objects.filter(
+        repository=repository, kind=EntityKind.PULL_REQUEST, number=int(match.group(1))
+    ).first()
+    if entity is None:
+        return "unknown-pr"
+    queued = ctx.action == "checks_requested"
+    entity.data = {**entity.data, "in_merge_queue": queued}
+    ExternalEntity.objects.filter(pk=entity.pk).update(data=entity.data)
+    moved = apply_event(entity, PREvent.READY_TO_MERGE, _bot(ctx)) if queued else []
+    return {"queued": queued, "moved": moved}

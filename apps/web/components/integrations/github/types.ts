@@ -60,6 +60,8 @@ export type TGitHubSettings = {
   start_on_branch_copy: boolean;
   assign_on_branch_copy: boolean;
   autolinks_enabled: boolean;
+  close_prs_on_cancel: boolean;
+  externally_merged_label: string;
 };
 
 export type TLinkType = "closes" | "contributes" | "relates" | "synced";

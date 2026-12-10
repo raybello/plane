@@ -16,6 +16,7 @@ from plane.integrations.github import installations, pull_requests  # noqa: E402
 
 # Automation runs after linking for the same event (registration order).
 from plane.integrations.github import (  # noqa: E402,F401
+    cancellation,
     checks,
     comment_sync,
     commits,
