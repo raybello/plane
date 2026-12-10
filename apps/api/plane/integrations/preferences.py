@@ -32,6 +32,8 @@ DEFAULTS: Dict[str, Any] = {
     "pr_notifications": True,
     # Send work_item.pr_* events to workspace webhooks that subscribe to work item events.
     "pr_webhook_events": True,
+    # Allow fetching pull request file diffs (requires contents:read on the GitHub App installation).
+    "code_access_enabled": True,
 }
 
 CHOICES = {"magic_word_mode": {"linear", "plane"}}

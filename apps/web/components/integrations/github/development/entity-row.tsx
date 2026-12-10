@@ -53,9 +53,10 @@ type Props = {
   link: TDevelopmentLink;
   canEdit: boolean;
   onUnlink: (link: TDevelopmentLink) => void;
+  onViewDiff?: (link: TDevelopmentLink) => void;
 };
 
-export function DevelopmentEntityRow({ link, canEdit, onUnlink }: Props) {
+export function DevelopmentEntityRow({ link, canEdit, onUnlink, onViewDiff }: Props) {
   const { entity } = link;
   const data = entity.data;
   const title =
@@ -122,6 +123,15 @@ export function DevelopmentEntityRow({ link, canEdit, onUnlink }: Props) {
             </Tooltip>
           )}
           {entity.updated_at && <span>· {calculateTimeAgo(entity.updated_at)}</span>}
+          {entity.kind === "pull_request" && onViewDiff && (
+            <button
+              type="button"
+              className="text-caption-sm-medium text-accent-primary hover:underline"
+              onClick={() => onViewDiff(link)}
+            >
+              · View diff
+            </button>
+          )}
         </div>
         {link.sync && (
           <div

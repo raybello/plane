@@ -13,6 +13,7 @@ import { IssueDetailSidebarGroup } from "@/components/issues/issue-detail/sideba
 // services
 import { githubIntegrationService } from "@/services/integrations/github-integration.service";
 // local
+import { PullRequestDiffViewer } from "../pr-diff-viewer";
 import type { TDevelopmentLink } from "../types";
 import { DevelopmentBranchTools } from "./branch";
 import { DevelopmentEntityRow } from "./entity-row";
@@ -40,6 +41,7 @@ export function IssueDevelopmentSection(props: Props) {
   const [url, setUrl] = useState("");
   const [linkType, setLinkType] = useState("contributes");
   const [busy, setBusy] = useState(false);
+  const [diffLink, setDiffLink] = useState<TDevelopmentLink | null>(null);
 
   if (!data?.enabled) return null;
   const canEdit = data.can_edit && !disabled;
@@ -111,6 +113,7 @@ export function IssueDevelopmentSection(props: Props) {
               link={item}
               canEdit={canEdit}
               onUnlink={(target) => void unlink(target)}
+              onViewDiff={(target) => setDiffLink(target)}
             />
           ))}
           {canEdit &&
@@ -169,6 +172,15 @@ export function IssueDevelopmentSection(props: Props) {
             ))}
         </div>
       </IssueDetailSidebarGroup>
+      {diffLink && (
+        <PullRequestDiffViewer
+          workspaceSlug={workspaceSlug}
+          projectId={projectId}
+          issueId={issueId}
+          link={diffLink}
+          onClose={() => setDiffLink(null)}
+        />
+      )}
     </>
   );
 }
