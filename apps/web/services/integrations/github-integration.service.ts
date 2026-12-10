@@ -14,6 +14,8 @@ import type {
   TGitHubInstallation,
   TGitHubSettings,
   TGitHubUserMapping,
+  TIssueSyncMapping,
+  TIssueSyncOptions,
   TProjectAutomation,
   TPullRequestBadges,
   TWorkspaceGitHub,
@@ -89,6 +91,36 @@ export class GitHubIntegrationService extends APIService {
 
   getPullRequestBadges(workspaceSlug: string, projectId: string): Promise<TPullRequestBadges> {
     return unwrap(this.get(`/api/integrations/workspaces/${workspaceSlug}/projects/${projectId}/github/badges/`));
+  }
+
+  getIssueSync(workspaceSlug: string): Promise<TIssueSyncOptions> {
+    return unwrap(this.get(`/api/integrations/workspaces/${workspaceSlug}/github/issue-sync/`));
+  }
+
+  createIssueSync(workspaceSlug: string, data: Record<string, unknown>): Promise<TIssueSyncMapping> {
+    return unwrap(this.post(`/api/integrations/workspaces/${workspaceSlug}/github/issue-sync/`, data));
+  }
+
+  updateIssueSync(workspaceSlug: string, mappingId: string, data: Record<string, unknown>): Promise<TIssueSyncMapping> {
+    return unwrap(this.patch(`/api/integrations/workspaces/${workspaceSlug}/github/issue-sync/${mappingId}/`, data));
+  }
+
+  removeIssueSync(workspaceSlug: string, mappingId: string): Promise<void> {
+    return unwrap(this.delete(`/api/integrations/workspaces/${workspaceSlug}/github/issue-sync/${mappingId}/`));
+  }
+
+  createGitHubIssue(
+    workspaceSlug: string,
+    projectId: string,
+    issueId: string,
+    mappingId: string
+  ): Promise<{ url: string; number: number }> {
+    return unwrap(
+      this.post(
+        `/api/integrations/workspaces/${workspaceSlug}/projects/${projectId}/issues/${issueId}/github/create-issue/`,
+        { mapping_id: mappingId }
+      )
+    );
   }
 
   getDevelopment(workspaceSlug: string, projectId: string, issueId: string): Promise<TDevelopmentResponse> {

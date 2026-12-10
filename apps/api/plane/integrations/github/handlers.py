@@ -15,7 +15,7 @@ from plane.integrations.events.registry import EventContext, on
 from plane.integrations.github import installations, pull_requests  # noqa: E402,F401
 
 # Automation runs after linking for the same event (registration order).
-from plane.integrations.github import checks, commits, pr_automation  # noqa: E402,F401
+from plane.integrations.github import checks, commits, issue_handlers, pr_automation  # noqa: E402,F401
 
 logger = logging.getLogger("plane.integrations")
 

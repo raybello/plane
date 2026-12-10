@@ -5,7 +5,13 @@
  */
 
 import { useState } from "react";
-import { GitBranchOutline, GitCommitOutline, GitMergeOutline, GitPullRequestOutline } from "@makeplane/propel/icons";
+import {
+  GitBranchOutline,
+  GitCommitOutline,
+  GitMergeOutline,
+  GitPullRequestOutline,
+  WorkItemsOutline,
+} from "@makeplane/propel/icons";
 import { Tooltip } from "@makeplane/propel/components/tooltip";
 import { calculateTimeAgo, cn } from "@plane/utils";
 // local
@@ -38,6 +44,7 @@ function EntityIcon({ link }: { link: TDevelopmentLink }) {
   const className = cn("size-4 shrink-0", STATE_STYLE[state]?.className ?? "text-secondary");
   if (kind === "branch") return <GitBranchOutline className={className} />;
   if (kind === "commit") return <GitCommitOutline className={className} />;
+  if (kind === "issue") return <WorkItemsOutline className={className} />;
   if (kind === "pull_request" && state === "merged") return <GitMergeOutline className={className} />;
   return <GitPullRequestOutline className={className} />;
 }
@@ -116,6 +123,20 @@ export function DevelopmentEntityRow({ link, canEdit, onUnlink }: Props) {
           )}
           {entity.updated_at && <span>· {calculateTimeAgo(entity.updated_at)}</span>}
         </div>
+        {link.sync && (
+          <div
+            className={cn(
+              "mt-0.5 text-caption-sm-regular",
+              link.sync.last_error ? "text-danger-primary" : "text-tertiary"
+            )}
+          >
+            {link.sync.last_error
+              ? `Sync failed: ${link.sync.last_error}`
+              : link.sync.last_synced_at
+                ? `Synced with GitHub · ${calculateTimeAgo(link.sync.last_synced_at)}`
+                : "Syncing with GitHub"}
+          </div>
+        )}
         {showChecks && data.checks && (
           <ul className="mt-1 space-y-0.5">
             {data.checks.items.map((check) => (

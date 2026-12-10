@@ -18,7 +18,13 @@ from plane.integrations.github.errors import GitHubError, GitHubNotFound
 from plane.integrations.github.linkback import sync_linkback
 from plane.integrations.github.pull_requests import upsert_pull_request
 from plane.integrations.linking.service import link_manually, unlink_manually
-from plane.integrations.models import IntegrationInstallation, IntegrationRepository, WorkItemExternalLink
+from plane.integrations.models import (
+    IntegrationInstallation,
+    IntegrationRepoProjectMapping,
+    IntegrationRepository,
+    SyncRecord,
+    WorkItemExternalLink,
+)
 from plane.integrations.preferences import get_settings, update_settings
 
 PR_URL_RE = re.compile(r"^https?://(?P<host>[^/]+)/(?P<repo>[^/]+/[^/]+)/pull/(?P<number>\d+)(?:[/?#].*)?$")
@@ -50,7 +56,15 @@ def project_role(user, issue):
 
 def serialize_link(link):
     entity = link.entity
+    sync = None
+    if link.link_type == LinkType.SYNCED:
+        record = SyncRecord.objects.filter(entity=entity, issue_id=link.issue_id, comment__isnull=True).first()
+        sync = {
+            "last_synced_at": record.last_synced_at if record else None,
+            "last_error": record.last_error if record else "",
+        }
     return {
+        "sync": sync,
         "id": str(link.id),
         "link_type": link.link_type,
         "source": link.source,
@@ -105,7 +119,22 @@ class IssueDevelopmentEndpoint(SessionAPIView):
                 (serialize_link(link) for link in queryset),
                 key=lambda item: (ENTITY_ORDER.get(item["entity"]["kind"], 9), str(item["entity"]["updated_at"])),
             )
-        return Response({"enabled": connected, "can_edit": role is not None and role >= 15, "links": links})
+        sync_targets = []
+        if connected and not any(item["link_type"] == LinkType.SYNCED for item in links):
+            sync_targets = [
+                {"mapping_id": str(mapping.id), "repository": mapping.repository.full_name}
+                for mapping in IntegrationRepoProjectMapping.objects.filter(
+                    project_id=issue.project_id, issue_sync_direction__in=["outbound", "bidirectional"]
+                ).select_related("repository")
+            ]
+        return Response(
+            {
+                "enabled": connected,
+                "can_edit": role is not None and role >= 15,
+                "links": links,
+                "sync_targets": sync_targets,
+            }
+        )
 
     def post(self, request, slug, project_id, issue_id):
         """Link a pull request by URL."""

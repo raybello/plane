@@ -104,13 +104,19 @@ export type TDevelopmentEntity = {
 
 export type TDevelopmentLink = {
   id: string;
+  sync: { last_synced_at: string | null; last_error: string } | null;
   link_type: TLinkType;
   source: string;
   created_at: string;
   entity: TDevelopmentEntity;
 };
 
-export type TDevelopmentResponse = { enabled: boolean; can_edit: boolean; links: TDevelopmentLink[] };
+export type TDevelopmentResponse = {
+  enabled: boolean;
+  can_edit: boolean;
+  links: TDevelopmentLink[];
+  sync_targets: { mapping_id: string; repository: string }[];
+};
 
 export type TAutomationRule = {
   id?: string;
@@ -149,3 +155,27 @@ export type TPullRequestBadge = {
 };
 
 export type TPullRequestBadges = { enabled: boolean; items: Record<string, TPullRequestBadge> };
+
+export type TSyncDirection = "none" | "inbound" | "outbound" | "bidirectional";
+
+export type TIssueSyncMapping = {
+  id: string;
+  repository: { id: string; full_name: string };
+  project: { id: string; name: string; identifier: string };
+  direction: TSyncDirection;
+  trigger: "all" | "label";
+  state_map: Partial<Record<"open" | "completed" | "not_planned" | "duplicate", string>>;
+  field_map: {
+    labels: boolean;
+    assignees: boolean;
+    priority: boolean;
+    parent: boolean;
+    milestone: "none" | "module" | "cycle";
+  };
+};
+
+export type TIssueSyncOptions = {
+  mappings: TIssueSyncMapping[];
+  repositories: { id: string; full_name: string }[];
+  projects: { id: string; name: string; identifier: string; states: { id: string; name: string; group: string }[] }[];
+};

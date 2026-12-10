@@ -60,6 +60,23 @@ export function IssueDevelopmentSection(props: Props) {
     }
   };
 
+  const createGitHubIssue = async (mappingId: string) => {
+    setBusy(true);
+    try {
+      const created = await githubIntegrationService.createGitHubIssue(workspaceSlug, projectId, issueId, mappingId);
+      setToast({ type: "success", title: `GitHub issue #${created.number} created` });
+      void mutate();
+    } catch (error) {
+      setToast({
+        type: "error",
+        title: "Couldn't create the GitHub issue",
+        message: (error as { error?: string })?.error,
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const unlink = async (target: TDevelopmentLink) => {
     try {
       await githubIntegrationService.unlink(workspaceSlug, projectId, issueId, target.id);
@@ -120,13 +137,26 @@ export function IssueDevelopmentSection(props: Props) {
                 </div>
               </div>
             ) : (
-              <button
-                type="button"
-                className="self-start px-2 py-1 text-caption-md-medium text-tertiary hover:text-primary"
-                onClick={() => setAdding(true)}
-              >
-                + Link pull request
-              </button>
+              <div className="flex flex-wrap items-center gap-x-3">
+                <button
+                  type="button"
+                  className="px-2 py-1 text-caption-md-medium text-tertiary hover:text-primary"
+                  onClick={() => setAdding(true)}
+                >
+                  + Link pull request
+                </button>
+                {data.sync_targets.map((target) => (
+                  <button
+                    key={target.mapping_id}
+                    type="button"
+                    disabled={busy}
+                    className="px-2 py-1 text-caption-md-medium text-tertiary hover:text-primary disabled:opacity-50"
+                    onClick={() => void createGitHubIssue(target.mapping_id)}
+                  >
+                    + Create issue in {target.repository}
+                  </button>
+                ))}
+              </div>
             ))}
         </div>
       </IssueDetailSidebarGroup>

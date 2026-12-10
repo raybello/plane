@@ -117,3 +117,27 @@ def replay_delivery(delivery: WebhookDelivery) -> None:
     delivery.attempts = 0
     delivery.save(update_fields=["status", "last_error", "attempts", "updated_at"])
     enqueue_delivery(delivery.id)
+
+
+@shared_task(bind=True, max_retries=5, acks_late=True)
+def sync_issue_to_github(self, issue_id):
+    """Plane -> GitHub for one work item (debounced by plane.integrations.signals)."""
+    from plane.db.models import Issue
+    from plane.integrations.conf import is_github_integration_enabled
+    from plane.integrations.github.issue_sync import record_error, sync_outbound
+
+    if not is_github_integration_enabled():
+        return "disabled"
+    issue = Issue.issue_objects.filter(pk=issue_id).select_related("project", "state", "workspace").first()
+    if issue is None:
+        return "missing"
+    try:
+        return sync_outbound(issue)
+    except Exception as exc:  # noqa: BLE001 - recorded on the sync record and retried
+        record_error(issue_id, f"{exc.__class__.__name__}: {exc}")
+        if getattr(exc, "retryable", False) and self.request.retries < self.max_retries:
+            raise self.retry(
+                exc=exc, countdown=backoff_seconds(self.request.retries + 1, getattr(exc, "retry_after", None))
+            )
+        logger.warning("Outbound GitHub sync failed", extra={"issue": issue_id}, exc_info=True)
+        return "failed"
