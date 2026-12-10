@@ -41,7 +41,7 @@ def comment_event(env, action, number, comment_id, body, login="octo", user_id=3
         installation=env["installation"],
     )
     dispatch(ctx)
-    return ctx.results[-1]
+    return ctx.results[0]  # the comment-sync handler runs first (preview detection also listens)
 
 
 @pytest.mark.unit

@@ -40,6 +40,7 @@ from plane.integrations.github.git_workflow import (
     user_key,
 )
 from plane.integrations.github.oauth import user_client
+from plane.integrations.github.previews import active_previews
 from plane.integrations.preferences import get_settings, update_settings
 
 PR_URL_RE = re.compile(r"^https?://(?P<host>[^/]+)/(?P<repo>[^/]+/[^/]+)/pull/(?P<number>\d+)(?:[/?#].*)?$")
@@ -95,7 +96,10 @@ def serialize_link(link):
             "external_id": entity.external_id,
             "repository": entity.repository.full_name if entity.repository_id else None,
             "updated_at": entity.external_updated_at or entity.updated_at,
-            "data": {key: entity.data[key] for key in DATA_FIELDS if key in entity.data},
+            "data": {
+                **{key: entity.data[key] for key in DATA_FIELDS if key in entity.data},
+                "previews": active_previews(entity),
+            },
         },
     }
 
