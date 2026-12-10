@@ -74,6 +74,32 @@ export type TGitHubSettings = {
   externally_merged_label: string;
   pr_notifications: boolean;
   pr_webhook_events: boolean;
+  create_from_new_enabled: boolean;
+  ai_issue_from_pr_enabled: boolean;
+  auto_link_on_merge_enabled: boolean;
+  auto_create_on_merge_enabled: boolean;
+  auto_create_on_merge_project_id: string;
+};
+
+export type TAutoLinkSuggestion = {
+  issue_id: string;
+  identifier: string;
+  name: string;
+  project_id: string;
+  score: number;
+  reason: string;
+  status: "pending" | "accepted" | "dismissed";
+};
+
+export type TPullRequestSuggestionGroup = {
+  entity_id: string;
+  number: number | null;
+  title: string;
+  url: string;
+  repository: string | null;
+  author_login: string;
+  merged_at: string | null;
+  suggestions: TAutoLinkSuggestion[];
 };
 
 export type TLinkType = "closes" | "contributes" | "relates" | "synced";

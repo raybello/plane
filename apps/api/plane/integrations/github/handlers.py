@@ -14,6 +14,9 @@ from plane.integrations.events.registry import EventContext, on
 # Feature handler modules register themselves on import.
 from plane.integrations.github import installations, pull_requests  # noqa: E402,F401
 
+# Smart linking runs after linking and before PR automation so created/auto-linked items get automated & linkbacked.
+from plane.integrations.github import smart_linking  # noqa: E402,F401
+
 # Automation runs after linking for the same event (registration order).
 from plane.integrations.github import (  # noqa: E402,F401
     cancellation,

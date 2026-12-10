@@ -13,6 +13,7 @@ from plane.integrations.api import (
     issue_sync,
     operations,
     reviews,
+    smart_linking,
     views,
 )
 from plane.integrations.webhooks.views import github_webhook
@@ -128,6 +129,21 @@ urlpatterns = [
         "workspaces/<str:slug>/github/settings/",
         development.WorkspaceGitHubSettingsEndpoint.as_view(),
         name="integrations-ws-github-settings",
+    ),
+    path(
+        "workspaces/<str:slug>/github/suggestions/",
+        smart_linking.SmartLinkingSuggestionsEndpoint.as_view(),
+        name="integrations-ws-github-suggestions",
+    ),
+    path(
+        "workspaces/<str:slug>/github/suggestions/<uuid:entity_id>/accept/",
+        smart_linking.SmartLinkingSuggestionAcceptEndpoint.as_view(),
+        name="integrations-ws-github-suggestion-accept",
+    ),
+    path(
+        "workspaces/<str:slug>/github/suggestions/<uuid:entity_id>/dismiss/",
+        smart_linking.SmartLinkingSuggestionDismissEndpoint.as_view(),
+        name="integrations-ws-github-suggestion-dismiss",
     ),
     path(
         "workspaces/<str:slug>/github/automation/",
