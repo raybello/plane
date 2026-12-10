@@ -1,0 +1,53 @@
+# Fork-only: opens a PR that merges makeplane/plane@preview into this fork's main.
+name: Upstream sync
+
+on:
+  schedule:
+    - cron: "0 9 * * 1" # Mondays 09:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: upstream-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.repository == 'raybello/plane'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Fetch upstream
+        run: |
+          git remote add upstream https://github.com/makeplane/plane.git
+          git fetch upstream preview
+
+      - name: Open sync PR if upstream has new commits
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          behind=$(git rev-list --count main..upstream/preview)
+          if [ "$behind" -eq 0 ]; then
+            echo "main already contains upstream/preview"
+            exit 0
+          fi
+          existing=$(gh pr list --base main --label upstream-sync --state open --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            echo "Sync PR #$existing already open; updating its branch"
+          fi
+          branch="sync/upstream-preview"
+          git push --force origin "upstream/preview:refs/heads/$branch"
+          if [ -z "$existing" ]; then
+            gh label create upstream-sync --color 0E8A16 --description "Merge from makeplane/plane" 2>/dev/null || true
+            gh pr create --base main --head "$branch" --label upstream-sync \
+              --title "chore: merge upstream makeplane/plane@preview" \
+              --body "Brings in $behind new upstream commit(s). Resolve conflicts locally with \`git merge upstream/preview\` if GitHub cannot merge automatically. Rerun the integration acceptance scripts before merging."
+          fi
