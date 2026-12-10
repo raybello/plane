@@ -51,3 +51,55 @@ export type TGitHubUserMapping = {
   external_user_id: number;
   user: { id: string; display_name: string; email: string };
 };
+
+export type TGitHubSettings = {
+  magic_word_mode: "linear" | "plane";
+  linkback_enabled: boolean;
+  auto_assign_author: boolean;
+  branch_name_format: string;
+};
+
+export type TLinkType = "closes" | "contributes" | "relates" | "synced";
+
+export type TReviewState = "APPROVED" | "CHANGES_REQUESTED" | "COMMENTED" | "PENDING" | "DISMISSED";
+
+export type TDevelopmentEntity = {
+  id: string;
+  kind: "pull_request" | "branch" | "commit" | "issue" | "deployment";
+  number: number | null;
+  title: string;
+  url: string;
+  state: string;
+  author_login: string;
+  external_id: string;
+  repository: string | null;
+  updated_at: string;
+  data: {
+    head_ref?: string;
+    base_ref?: string;
+    draft?: boolean;
+    merged_at?: string | null;
+    closed_at?: string | null;
+    additions?: number;
+    deletions?: number;
+    changed_files?: number;
+    author?: { login: string; id: number; avatar_url: string };
+    reviews?: Record<string, { state: TReviewState; avatar_url?: string }>;
+    requested_reviewers?: string[];
+    requested_teams?: string[];
+    checks?: { state: "success" | "failure" | "pending" | "neutral"; total: number; failed: number };
+    previews?: { name: string; url: string; provider?: string }[];
+    message?: string;
+    branch?: string;
+  };
+};
+
+export type TDevelopmentLink = {
+  id: string;
+  link_type: TLinkType;
+  source: string;
+  created_at: string;
+  entity: TDevelopmentEntity;
+};
+
+export type TDevelopmentResponse = { enabled: boolean; can_edit: boolean; links: TDevelopmentLink[] };

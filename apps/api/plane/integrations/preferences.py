@@ -1,0 +1,52 @@
+# Copyright (c) 2023-present Plane Software, Inc. and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+# See the LICENSE file for details.
+
+"""Workspace-level integration settings with typed defaults."""
+
+from typing import Any, Dict
+
+from plane.integrations.constants import Provider
+from plane.integrations.models import IntegrationSetting
+
+DEFAULTS: Dict[str, Any] = {
+    # "linear": IDs in branch/title close; magic words in descriptions.
+    # "plane": [KEY-1] closes (automation); bare KEY-1 is a reference.
+    "magic_word_mode": "linear",
+    # Comment on GitHub PRs, commits and issues listing the linked work items.
+    "linkback_enabled": True,
+    # Assign the PR author to an unassigned work item when a PR links it.
+    "auto_assign_author": True,
+    # Template for "Copy git branch name".
+    "branch_name_format": "{username}/{identifier}-{title}",
+}
+
+CHOICES = {"magic_word_mode": {"linear", "plane"}}
+
+
+def get_settings(workspace_id, provider: str = Provider.GITHUB) -> Dict[str, Any]:
+    values = dict(DEFAULTS)
+    for row in IntegrationSetting.objects.filter(workspace_id=workspace_id, provider=provider, key__in=DEFAULTS):
+        values[row.key] = row.value.get("value", DEFAULTS[row.key]) if isinstance(row.value, dict) else row.value
+    return values
+
+
+def get_setting(workspace_id, key: str, provider: str = Provider.GITHUB) -> Any:
+    return get_settings(workspace_id, provider)[key]
+
+
+def update_settings(workspace_id, data: Dict[str, Any], provider: str = Provider.GITHUB) -> Dict[str, Any]:
+    for key, value in data.items():
+        if key not in DEFAULTS:
+            continue
+        default = DEFAULTS[key]
+        if isinstance(default, bool):
+            value = bool(value)
+        elif isinstance(default, str):
+            value = str(value or "").strip()[:200] or default
+        if key in CHOICES and value not in CHOICES[key]:
+            raise ValueError(f"{key} must be one of {sorted(CHOICES[key])}")
+        IntegrationSetting.objects.update_or_create(
+            workspace_id=workspace_id, provider=provider, key=key, defaults={"value": {"value": value}}
+        )
+    return get_settings(workspace_id, provider)

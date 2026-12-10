@@ -31,6 +31,8 @@ class EventContext:
     payload: Dict[str, Any]
     installation: Any = None  # IntegrationInstallation or None
     results: List[Any] = field(default_factory=list)
+    # Data handlers pass along to later handlers of the same delivery (e.g. the PR entity).
+    shared: Dict[str, Any] = field(default_factory=dict)
 
 
 def on(provider: str, event: str, action: Optional[str] = None) -> Callable[[Handler], Handler]:
