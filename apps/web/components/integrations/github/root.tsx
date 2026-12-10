@@ -19,6 +19,7 @@ import { GitHubIssueSync } from "./issue-sync";
 import { GitHubSyncErrors, GitHubWorkspaceReset } from "./operations";
 import { GitHubPersonalAccount } from "./personal-account";
 import { GitHubLinkingPreferences } from "./preferences";
+import { GitHubAutoLinkSuggestions } from "./suggestions";
 import { GitHubUserMappings } from "./user-mappings";
 
 const RESULT_MESSAGES: Record<string, string> = {
@@ -93,6 +94,7 @@ export function GitHubIntegrationRoot({ workspaceSlug }: { workspaceSlug: string
       {data.installations.length > 0 && (
         <GitHubLinkingPreferences workspaceSlug={workspaceSlug} isAdmin={data.is_admin} />
       )}
+      {data.installations.length > 0 && <GitHubAutoLinkSuggestions workspaceSlug={workspaceSlug} />}
       {data.installations.length > 0 && <GitHubPullRequestAutomation workspaceSlug={workspaceSlug} />}
       {data.installations.length > 0 && <GitHubAutomationRules workspaceSlug={workspaceSlug} />}
       {data.is_admin && data.installations.length > 0 && <GitHubIssueSync workspaceSlug={workspaceSlug} />}

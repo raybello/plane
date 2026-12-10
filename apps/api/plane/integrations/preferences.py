@@ -34,6 +34,16 @@ DEFAULTS: Dict[str, Any] = {
     "pr_webhook_events": True,
     # Allow fetching pull request file diffs (requires contents:read on the GitHub App installation).
     "code_access_enabled": True,
+    # Create a new work item when a PR title or description mentions PROJ-NEW.
+    "create_from_new_enabled": True,
+    # Use the instance LLM to populate title, description, labels, cycle and module for PROJ-NEW items.
+    "ai_issue_from_pr_enabled": True,
+    # Auto-link high-confidence matching work items (and suggest medium-confidence ones) when a PR merges.
+    "auto_link_on_merge_enabled": True,
+    # Create a closing work item on merge when a PR has no linked work items and no high-confidence match.
+    "auto_create_on_merge_enabled": False,
+    # Optional default project UUID for auto-create on merge (empty = repository's mapped project).
+    "auto_create_on_merge_project_id": "",
 }
 
 CHOICES = {"magic_word_mode": {"linear", "plane"}}

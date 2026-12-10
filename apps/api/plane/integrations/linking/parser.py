@@ -162,11 +162,17 @@ class ReferenceParser:
             return
         # Linear: a magic word in the title sets the type; any other ID in the title closes.
         before = len(result.references)
+        before_new = len(result.new_items)
         self._magic(title, "title", result)
         typed = {ref.key for ref in result.references[before:]}
+        typed_new = {key for key, _ in result.new_items[before_new:]}
         for token in self._refs_in(title):
             key, number = _split(token)
-            if number != "NEW" and f"{key}-{int(number)}" in typed:
+            if number == "NEW":
+                if key not in typed_new:
+                    self._accept(token, CLOSES, "title", result)
+                continue
+            if f"{key}-{int(number)}" in typed:
                 continue
             self._accept(token, CLOSES, "title", result)
 
@@ -181,7 +187,13 @@ class ReferenceParser:
                     self._accept(token, RELATES, source, result)
             self._magic(body, source, result, allow_link_words=False)
             return
+        before_new = len(result.new_items)
         self._magic(body, source, result)
+        typed_new = {key for key, _ in result.new_items[before_new:]}
+        for token in self._refs_in(body):
+            key, number = _split(token)
+            if number == "NEW" and key not in typed_new:
+                self._accept(token, CONTRIBUTES, source, result)
 
     def parse_pull_request(self, *, branch: str = "", title: str = "", body: str = "") -> ParseResult:
         result = ParseResult()

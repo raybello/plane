@@ -21,6 +21,7 @@ import type {
   TImportJobFilters,
   TIssueSyncMapping,
   TIssueSyncOptions,
+  TLinkType,
   TProjectAutomation,
   TProjectAutomationRule,
   TProjectAutomationRulesResponse,
@@ -28,6 +29,7 @@ import type {
   TProjectPullRequestsResponse,
   TPullRequestBadges,
   TPullRequestDiffResponse,
+  TPullRequestSuggestionGroup,
   TSyncError,
   TWorkspaceGitHub,
   TWorkspaceResetResult,
@@ -110,6 +112,32 @@ export class GitHubIntegrationService extends APIService {
 
   updateSettings(workspaceSlug: string, data: Partial<TGitHubSettings>): Promise<TGitHubSettings> {
     return unwrap(this.patch(`/api/integrations/workspaces/${workspaceSlug}/github/settings/`, data));
+  }
+
+  listSuggestions(workspaceSlug: string): Promise<TPullRequestSuggestionGroup[]> {
+    return unwrap(this.get(`/api/integrations/workspaces/${workspaceSlug}/github/suggestions/`));
+  }
+
+  acceptSuggestion(
+    workspaceSlug: string,
+    entityId: string,
+    data: { issue_id: string; link_type?: TLinkType }
+  ): Promise<{ entity_id: string; issue_id: string; status: string; link: TDevelopmentLink }> {
+    return unwrap(
+      this.post(`/api/integrations/workspaces/${workspaceSlug}/github/suggestions/${entityId}/accept/`, data)
+    );
+  }
+
+  dismissSuggestion(
+    workspaceSlug: string,
+    entityId: string,
+    issueId: string
+  ): Promise<{ entity_id: string; issue_id: string; status: string }> {
+    return unwrap(
+      this.post(`/api/integrations/workspaces/${workspaceSlug}/github/suggestions/${entityId}/dismiss/`, {
+        issue_id: issueId,
+      })
+    );
   }
 
   getAutomationSummary(workspaceSlug: string): Promise<TAutomationSummary[]> {

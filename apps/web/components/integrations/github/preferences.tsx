@@ -31,6 +31,9 @@ export function GitHubLinkingPreferences({ workspaceSlug, isAdmin }: { workspace
   const { data, mutate } = useSWR(`GITHUB_SETTINGS_${workspaceSlug}`, () =>
     githubIntegrationService.getSettings(workspaceSlug)
   );
+  const { data: projects } = useSWR(`GITHUB_AUTOMATION_SUMMARY_${workspaceSlug}`, () =>
+    githubIntegrationService.getAutomationSummary(workspaceSlug)
+  );
   if (!data) return null;
 
   const update = async (patch: Partial<TGitHubSettings>) => {
@@ -211,6 +214,72 @@ export function GitHubLinkingPreferences({ workspaceSlug, isAdmin }: { workspace
             disabled={!isAdmin}
             onChange={(event) => void update({ pr_webhook_events: event.target.checked })}
           />
+        </Row>
+        <Row
+          title="Create work items from PROJ-NEW"
+          description="Mentioning PROJ-NEW in a pull request title or description creates a work item in that project and links it."
+        >
+          <input
+            type="checkbox"
+            aria-label="Create work items from PROJ-NEW"
+            checked={data.create_from_new_enabled}
+            disabled={!isAdmin}
+            onChange={(event) => void update({ create_from_new_enabled: event.target.checked })}
+          />
+        </Row>
+        <Row
+          title="AI work item details from pull requests"
+          description="Use the configured instance LLM to draft title, description, labels, cycle and module for PROJ-NEW items. Falls back to the PR title and body if unconfigured."
+        >
+          <input
+            type="checkbox"
+            aria-label="AI work item details from pull requests"
+            checked={data.ai_issue_from_pr_enabled}
+            disabled={!isAdmin || !data.create_from_new_enabled}
+            onChange={(event) => void update({ ai_issue_from_pr_enabled: event.target.checked })}
+          />
+        </Row>
+        <Row
+          title="Auto-link on merge"
+          description="When an unlinked pull request is merged, automatically link high-confidence matching work items and suggest close matches for review."
+        >
+          <input
+            type="checkbox"
+            aria-label="Auto-link on merge"
+            checked={data.auto_link_on_merge_enabled}
+            disabled={!isAdmin}
+            onChange={(event) => void update({ auto_link_on_merge_enabled: event.target.checked })}
+          />
+        </Row>
+        <Row
+          title="Create closing work item on merge"
+          description="If a merged pull request has no linked work items and no high-confidence match, automatically create and link a closing work item."
+        >
+          <div className="flex flex-wrap items-center gap-3">
+            {data.auto_create_on_merge_enabled && (
+              <select
+                className={selectClassName}
+                aria-label="Target project for auto-created work items"
+                value={data.auto_create_on_merge_project_id}
+                disabled={!isAdmin}
+                onChange={(event) => void update({ auto_create_on_merge_project_id: event.target.value })}
+              >
+                <option value="">Repository's mapped project</option>
+                {(projects ?? []).map((project) => (
+                  <option key={project.id} value={project.id}>
+                    {project.identifier} — {project.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            <input
+              type="checkbox"
+              aria-label="Create closing work item on merge"
+              checked={data.auto_create_on_merge_enabled}
+              disabled={!isAdmin}
+              onChange={(event) => void update({ auto_create_on_merge_enabled: event.target.checked })}
+            />
+          </div>
         </Row>
       </div>
     </section>
