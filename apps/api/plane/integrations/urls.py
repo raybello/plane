@@ -8,6 +8,7 @@ from plane.integrations.api import (
     automation,
     automations,
     development,
+    diff,
     historical_import,
     issue_sync,
     operations,
@@ -214,7 +215,17 @@ urlpatterns = [
         development.IssueDevelopmentLinkEndpoint.as_view(),
         name="integrations-issue-development-link",
     ),
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/issues/<uuid:issue_id>/development/prs/<uuid:entity_id>/diff/",
+        diff.IssuePullRequestDiffEndpoint.as_view(),
+        name="integrations-issue-development-pr-diff",
+    ),
     # Pull request views
+    path(
+        "workspaces/<str:slug>/github/pull-requests/<uuid:entity_id>/diff/",
+        diff.WorkspacePullRequestDiffEndpoint.as_view(),
+        name="integrations-ws-pr-diff",
+    ),
     path(
         "workspaces/<str:slug>/github/reviews/",
         reviews.WorkspaceReviewsEndpoint.as_view(),

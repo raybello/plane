@@ -387,3 +387,36 @@ export type TAutomationExecutionsResponse = {
   limit: number;
   offset: number;
 };
+
+export type TPullRequestDiffFile = {
+  filename: string;
+  previous_filename: string | null;
+  status: "added" | "modified" | "removed" | "renamed" | "copied" | "changed" | "unchanged" | string;
+  additions: number;
+  deletions: number;
+  changes: number;
+  patch: string | null;
+  is_binary: boolean;
+  truncated: boolean;
+  blob_url: string;
+};
+
+export type TPullRequestDiffResponse = {
+  pull_request: {
+    id: string;
+    number: number;
+    title: string;
+    repo: string;
+    state: string;
+    head_ref: string;
+    base_ref: string;
+    html_url: string;
+    additions: number;
+    deletions: number;
+    changed_files: number;
+  };
+  page: number;
+  per_page: number;
+  has_more: boolean;
+  files: TPullRequestDiffFile[];
+};

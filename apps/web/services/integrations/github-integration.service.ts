@@ -27,6 +27,7 @@ import type {
   TProjectPullRequestsParams,
   TProjectPullRequestsResponse,
   TPullRequestBadges,
+  TPullRequestDiffResponse,
   TSyncError,
   TWorkspaceGitHub,
   TWorkspaceResetResult,
@@ -332,6 +333,24 @@ export class GitHubIntegrationService extends APIService {
     return unwrap(
       this.delete(
         `/api/integrations/workspaces/${workspaceSlug}/projects/${projectId}/issues/${issueId}/development/${linkId}/`
+      )
+    );
+  }
+
+  getPullRequestDiff(
+    workspaceSlug: string,
+    projectId: string,
+    issueId: string,
+    entityId: string,
+    params?: { page?: number; per_page?: number }
+  ): Promise<TPullRequestDiffResponse> {
+    const query = new URLSearchParams();
+    if (params?.page) query.set("page", String(params.page));
+    if (params?.per_page) query.set("per_page", String(params.per_page));
+    const suffix = query.toString() ? `?${query.toString()}` : "";
+    return unwrap(
+      this.get(
+        `/api/integrations/workspaces/${workspaceSlug}/projects/${projectId}/issues/${issueId}/development/prs/${entityId}/diff/${suffix}`
       )
     );
   }
