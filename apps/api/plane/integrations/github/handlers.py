@@ -1,0 +1,29 @@
+# Copyright (c) 2023-present Plane Software, Inc. and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+# See the LICENSE file for details.
+
+"""Built-in GitHub handlers. Feature handlers (installations, pull requests,
+issues, ...) live in their own modules and are imported here so the router
+sees them once the app is ready."""
+
+import logging
+
+from plane.integrations.constants import Provider
+from plane.integrations.events.registry import EventContext, on
+
+logger = logging.getLogger("plane.integrations")
+
+
+@on(Provider.GITHUB, "ping")
+def handle_ping(ctx: EventContext):
+    logger.info(
+        "GitHub webhook ping received", extra={"zen": ctx.payload.get("zen"), "hook_id": ctx.payload.get("hook_id")}
+    )
+    return "pong"
+
+
+@on(Provider.GITHUB, "meta", "deleted")
+def handle_app_webhook_deleted(ctx: EventContext):
+    # The App's webhook was deleted on GitHub: nothing more will arrive until it is recreated.
+    logger.warning("GitHub App webhook was deleted on GitHub", extra={"hook_id": ctx.payload.get("hook_id")})
+    return "webhook-deleted"

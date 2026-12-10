@@ -136,7 +136,7 @@ Every feature has an ID. Each PR in section 4 lists the IDs it delivers, and a f
 1. **Build it inside the Django API, not as a separate service.** Plane Commercial uses a Node "silo" service. Inside the API we can use the ORM, permissions, `issue_activity`, notifications, Celery and the existing proxy route directly, and we don't need a new container or a second auth system. The webhook ingress is `POST /api/integrations/github/webhook/`, reachable through the existing proxy and Cloudflare Tunnel at `<your-plane-url>`.
 2. **Keep the fork easy to rebase.** All backend code goes in a new Django app, `apps/api/plane/integrations/`, with its own models and migrations. Frontend code goes in `apps/web/components/integrations/`, `apps/web/services/integrations/` (replacing the dead code there) and `apps/web/store/integrations/`. Changes to upstream files stay small and are listed per PR: route registration, settings nav, the work item sidebar slot, the admin nav and `INSTALLED_APPS`.
 3. **New tables, not the legacy ones.** `github_repositories`, `github_issue_syncs` and the other legacy tables are unused, too narrow, and owned by upstream migrations. Our app uses its own tables (prefix `integration_`) and never touches theirs.
-4. **Reliable event handling.** The webhook view checks the HMAC (`X-Hub-Signature-256`), stores the raw delivery (`integration_webhook_deliveries`, unique on `X-GitHub-Delivery`) and returns 202 within milliseconds. A Celery task on a dedicated `integrations` queue processes it idempotently, retrying with backoff. Replay works from the stored row.
+4. **Reliable event handling.** The webhook view checks the HMAC (`X-Hub-Signature-256`), stores the raw delivery (`integration_webhook_deliveries`, unique on `X-GitHub-Delivery`) and returns 202 within milliseconds. A Celery task on the existing worker's default queue processes it idempotently (no compose changes; a dedicated queue can be split out later if volume calls for it), retrying with backoff. Replay works from the stored row.
 5. **GitHub client.** App JWT signing, installation tokens cached in Redis until 60 s before expiry, user-token refresh, ETag/conditional requests, primary and secondary rate-limit backoff, and a pluggable base URL for GHES and GHE.com.
 6. **Secrets.** The App private key, client secret, webhook secret and user tokens are encrypted with the existing instance encryption helper used by `InstanceConfiguration` (`is_encrypted=True`). Nothing is stored in plaintext or in env vars.
 7. **Bot identity.** Each workspace gets one "GitHub" bot user (Plane already supports `is_bot` users), and every automated change is attributed to it.
@@ -202,7 +202,7 @@ PR-0 fork+CI ─► PR-1 framework ─► PR-2 app+install+accounts ─► PR-3 
 
 ### PR-1: Integration framework (sequential)
 - New Django app `plane.integrations` (registered in `INSTALLED_APPS`) with the data model above and its migrations.
-- Webhook ingress view: HMAC check, delivery persistence and dedupe, 202 response; Celery queue `integrations` plus the worker command in compose.
+- Webhook ingress view: HMAC check, delivery persistence and dedupe, 202 response; processing task on the existing Celery worker.
 - Event router (`event` + `action` → handler registry), idempotent handler base class, retry with backoff, dead-letter status.
 - GitHub client (JWT, installation token cache, user-token refresh, rate-limit handling, pagination, base URL abstraction).
 - Encryption helpers for tokens and keys, using the instance encryption.
