@@ -19,6 +19,7 @@ from plane.integrations.activity import record_integration_activity
 from plane.integrations.constants import EntityKind, LinkSource, LinkType
 from plane.integrations.linking.parser import ParseResult, ReferenceParser
 from plane.integrations.models import ExternalEntity, WorkItemExternalLink
+from plane.integrations.outgoing import PR_LINKED, PR_UNLINKED, emit_pull_request_event
 from plane.integrations.preferences import get_settings
 from plane.integrations.workitems import assign_if_unassigned, resolve_work_items, work_item_key
 
@@ -60,7 +61,7 @@ def entity_label(entity: ExternalEntity) -> str:
     return f"{kind} {entity.external_id}"
 
 
-def _activity(issue, verb: str, entity: ExternalEntity, actor, link_type: Optional[str] = None):
+def _activity(issue, verb: str, entity: ExternalEntity, actor, link_type: Optional[str] = None, link=None):
     text = f"{verb} {entity_label(entity)}"
     if entity.repository_id:
         text += f" in {entity.repository.full_name}"
@@ -74,6 +75,15 @@ def _activity(issue, verb: str, entity: ExternalEntity, actor, link_type: Option
         new_value=entity.url if verb == "linked" else None,
         old_value=entity.url if verb != "linked" else None,
         new_identifier=entity.id,
+    )
+    emit_pull_request_event(
+        PR_LINKED if verb == "linked" else PR_UNLINKED,
+        entity,
+        issue,
+        actor=actor,
+        link=link,
+        new_value=entity.url if verb == "linked" else None,
+        old_value=entity.url if verb != "linked" else None,
     )
 
 
@@ -160,11 +170,11 @@ def reconcile_links(
             changes.removed.append(link)
 
     for link in changes.created:
-        _activity(link.issue, "linked", entity, actor, link.link_type)
+        _activity(link.issue, "linked", entity, actor, link.link_type, link=link)
         if auto_assign and author is not None:
             assign_if_unassigned(link.issue, author, actor)
     for link in changes.removed:
-        _activity(link.issue, "unlinked", entity, actor)
+        _activity(link.issue, "unlinked", entity, actor, link=link)
     return changes
 
 
@@ -179,7 +189,7 @@ def link_manually(entity: ExternalEntity, issue, link_type: str, actor) -> WorkI
             link.is_skipped = False
             link.metadata = {key: v for key, v in link.metadata.items() if key != "skip_reason"}
             link.save()
-    _activity(issue, "linked", entity, actor, link_type)
+    _activity(issue, "linked", entity, actor, link_type, link=link)
     return link
 
 
@@ -187,7 +197,7 @@ def unlink_manually(link: WorkItemExternalLink, actor) -> None:
     link.is_skipped = True
     link.metadata = {**link.metadata, "skip_reason": SKIP_MANUAL}
     link.save(update_fields=["is_skipped", "metadata", "updated_at"])
-    _activity(link.issue, "unlinked", link.entity, actor)
+    _activity(link.issue, "unlinked", link.entity, actor, link=link)
 
 
 def active_links(entity: ExternalEntity):

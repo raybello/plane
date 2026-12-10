@@ -87,6 +87,11 @@ export const coreRoutes: RouteConfigEntry[] = [
           route(":workspaceSlug/notifications", "./(all)/[workspaceSlug]/(projects)/notifications/page.tsx"),
         ]),
 
+        // GitHub Reviews
+        layout("./(all)/[workspaceSlug]/(projects)/reviews/layout.tsx", [
+          route(":workspaceSlug/reviews", "./(all)/[workspaceSlug]/(projects)/reviews/page.tsx"),
+        ]),
+
         // Profile
         layout("./(all)/[workspaceSlug]/(projects)/profile/[userId]/layout.tsx", [
           route(":workspaceSlug/profile/:userId", "./(all)/[workspaceSlug]/(projects)/profile/[userId]/page.tsx"),
@@ -214,6 +219,13 @@ export const coreRoutes: RouteConfigEntry[] = [
             route(
               ":workspaceSlug/projects/:projectId/intake",
               "./(all)/[workspaceSlug]/(projects)/projects/(detail)/[projectId]/intake/page.tsx"
+            ),
+          ]),
+          // GitHub Pull Requests
+          layout("./(all)/[workspaceSlug]/(projects)/projects/(detail)/[projectId]/pull-requests/layout.tsx", [
+            route(
+              ":workspaceSlug/projects/:projectId/pull-requests",
+              "./(all)/[workspaceSlug]/(projects)/projects/(detail)/[projectId]/pull-requests/page.tsx"
             ),
           ]),
         ]),

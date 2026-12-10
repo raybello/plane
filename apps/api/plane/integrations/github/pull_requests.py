@@ -103,10 +103,12 @@ def upsert_pull_request(repository: IntegrationRepository, pr: Dict[str, Any]) -
             **fields,
         )
         return entity, True
+    previous_state = entity.state
     for key, value in fields.items():
         setattr(entity, key, value)
     entity.data = _pr_data(pr, entity.data)
     entity.save()
+    entity.previous_state = previous_state  # read by the outgoing webhook events
     return entity, True
 
 
@@ -147,6 +149,7 @@ def handle_pull_request(ctx: EventContext):
         return "no-repository"
     entity, is_current = upsert_pull_request(repository, pr)
     ctx.shared["pull_request"] = entity  # later handlers (automation) read it
+    ctx.shared["previous_state"] = getattr(entity, "previous_state", None)
     if not is_current:
         ctx.shared["stale"] = True
         return {"entity": str(entity.id), "stale": True}

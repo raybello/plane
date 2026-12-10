@@ -5,6 +5,7 @@
  */
 
 import { useEffect } from "react";
+import Link from "next/link";
 import { useSearchParams } from "react-router";
 import useSWR from "swr";
 import { setToast } from "@plane/blocks/toast";
@@ -61,6 +62,22 @@ export function GitHubIntegrationRoot({ workspaceSlug }: { workspaceSlug: string
 
   return (
     <div className="space-y-10">
+      {data.installations.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-subtle bg-layer-1 px-4 py-3">
+          <div>
+            <div className="text-body-sm-medium text-primary">Pull request reviews</div>
+            <div className="text-body-xs-regular text-tertiary">
+              See pull requests waiting for your review, your open PRs and recently merged work.
+            </div>
+          </div>
+          <Link
+            href={`/${workspaceSlug}/reviews`}
+            className="rounded-md border border-subtle bg-surface-1 px-3 py-1.5 text-body-xs-medium text-primary hover:bg-layer-2"
+          >
+            Open Reviews
+          </Link>
+        </div>
+      )}
       <GitHubInstallations
         workspaceSlug={workspaceSlug}
         installations={data.installations}

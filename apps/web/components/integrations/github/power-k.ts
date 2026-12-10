@@ -17,14 +17,16 @@ import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { githubIntegrationService } from "@/services/integrations/github-integration.service";
 // local
 import { developmentKey } from "./development/root";
+import { useGitHubWorkspaceEnabled } from "./use-github-enabled";
 
 /**
- * GitHub actions in the command palette while a work item is open. They read the Development
- * panel's cached data, so copying stays inside the keypress (clipboard access needs a user gesture).
- * Titles are plain English: an i18n key that doesn't exist is shown as-is.
+ * GitHub actions in the command palette: work-item actions (copy branch, open PR) and navigation
+ * to Reviews and project Pull requests. Titles are plain English: an i18n key that doesn't exist
+ * is shown as-is.
  */
 export const useGitHubPowerKCommands = (): TPowerKCommandConfig[] => {
-  const { workspaceSlug, workItem } = useParams();
+  const { workspaceSlug, projectId, workItem } = useParams();
+  const githubEnabled = useGitHubWorkspaceEnabled(workspaceSlug?.toString());
   const {
     issue: { getIssueById, getIssueIdByIdentifier },
   } = useIssueDetail();
@@ -78,6 +80,34 @@ export const useGitHubPowerKCommands = (): TPowerKCommandConfig[] => {
       },
       isEnabled: () => openPullRequests.length > 0,
       isVisible: () => available() && openPullRequests.length > 0,
+      closeOnSelect: true,
+    },
+    {
+      id: "github_go_to_reviews",
+      group: "navigation",
+      type: "action",
+      i18n_title: "Go to GitHub reviews",
+      icon: GitPullRequestOutline,
+      keywords: ["github", "reviews", "pr", "pull requests"],
+      action: (ctx) => {
+        if (workspaceSlug) ctx.router.push(`/${workspaceSlug}/reviews`);
+      },
+      isEnabled: () => Boolean(workspaceSlug && githubEnabled),
+      isVisible: () => Boolean(workspaceSlug && githubEnabled),
+      closeOnSelect: true,
+    },
+    {
+      id: "github_go_to_project_pull_requests",
+      group: "navigation",
+      type: "action",
+      i18n_title: "Go to project pull requests",
+      icon: GitPullRequestOutline,
+      keywords: ["github", "pr", "pull requests", "project"],
+      action: (ctx) => {
+        if (workspaceSlug && projectId) ctx.router.push(`/${workspaceSlug}/projects/${projectId}/pull-requests`);
+      },
+      isEnabled: () => Boolean(workspaceSlug && projectId && githubEnabled),
+      isVisible: () => Boolean(workspaceSlug && projectId && githubEnabled),
       closeOnSelect: true,
     },
   ];

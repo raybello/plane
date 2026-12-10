@@ -5,10 +5,13 @@
  */
 
 import { replaceUnderscoreIfSnakeCase } from "@plane/utils";
+import { githubNotificationContent } from "@/components/integrations/github/notifications";
 import type { TNotificationContentMap } from "@/components/workspace-notifications/sidebar/notification-card/content";
 
-// Additional notification content map for CE (empty - EE extends this)
-export const ADDITIONAL_NOTIFICATION_CONTENT_MAP: TNotificationContentMap = {};
+// Additional notification content map for CE (EE extends this)
+export const ADDITIONAL_NOTIFICATION_CONTENT_MAP: TNotificationContentMap = {
+  github: githubNotificationContent,
+};
 
 // Fallback action renderer for fields not in the map
 export const renderAdditionalAction = (notificationField: string, verb: string | undefined) => {

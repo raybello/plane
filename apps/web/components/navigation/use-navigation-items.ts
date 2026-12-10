@@ -9,6 +9,7 @@ import { useMemo, useCallback } from "react";
 import { EUserPermissions, EUserPermissionsLevel } from "@plane/constants";
 import {
   CyclesOutline,
+  GitPullRequestOutline,
   IntakeOutline,
   ModuleOutline,
   PagesOutline,
@@ -16,6 +17,7 @@ import {
   WorkItemsOutline,
 } from "@makeplane/propel/icons";
 import type { EUserProjectRoles, IPartialProject } from "@plane/types";
+import { useGitHubWorkspaceEnabled } from "@/components/integrations/github/use-github-enabled";
 import type { TNavigationItem } from "@/components/navigation/tab-navigation-root";
 
 type UseNavigationItemsProps = {
@@ -36,6 +38,7 @@ export const useNavigationItems = ({
   project,
   allowPermissions,
 }: UseNavigationItemsProps): TNavigationItem[] => {
+  const githubEnabled = useGitHubWorkspaceEnabled(workspaceSlug);
   // Base navigation items
   const baseNavigation = useCallback(
     // oxlint-disable-next-line no-shadow
@@ -100,8 +103,18 @@ export const useNavigationItems = ({
         shouldRender: !!project?.inbox_view,
         sortOrder: 6,
       },
+      {
+        i18n_key: "Pull requests",
+        key: "pull_requests",
+        name: "Pull requests",
+        href: `/${workspaceSlug}/projects/${projectId}/pull-requests`,
+        icon: GitPullRequestOutline,
+        access: [EUserPermissions.ADMIN, EUserPermissions.MEMBER],
+        shouldRender: githubEnabled,
+        sortOrder: 7,
+      },
     ],
-    [project]
+    [project, githubEnabled]
   );
 
   // Combine, filter, and sort navigation items

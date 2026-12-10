@@ -28,6 +28,10 @@ DEFAULTS: Dict[str, Any] = {
     "close_prs_on_cancel": True,
     # Closing a PR that carries this label counts as merged (for merge queues outside GitHub).
     "externally_merged_label": "externally-merged",
+    # Inbox notifications for review requests, reviews, failing checks and merges.
+    "pr_notifications": True,
+    # Send work_item.pr_* events to workspace webhooks that subscribe to work item events.
+    "pr_webhook_events": True,
 }
 
 CHOICES = {"magic_word_mode": {"linear", "plane"}}

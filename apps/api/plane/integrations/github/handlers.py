@@ -27,6 +27,9 @@ from plane.integrations.github import (  # noqa: E402,F401
     previews,
 )
 
+# Notifications and outgoing webhook events run last, once entities, links and checks are current.
+from plane.integrations.github import notifications  # noqa: E402,F401
+
 logger = logging.getLogger("plane.integrations")
 
 
