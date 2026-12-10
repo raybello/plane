@@ -4,7 +4,7 @@
 
 from django.urls import path
 
-from plane.integrations.api import automation, development, issue_sync, views
+from plane.integrations.api import automation, development, historical_import, issue_sync, views
 from plane.integrations.webhooks.views import github_webhook
 
 urlpatterns = [
@@ -75,6 +75,16 @@ urlpatterns = [
         "workspaces/<str:slug>/github/issue-sync/<uuid:pk>/",
         issue_sync.IssueSyncMappingDetailEndpoint.as_view(),
         name="integrations-ws-github-issue-sync-detail",
+    ),
+    path(
+        "workspaces/<str:slug>/github/issue-sync/<uuid:pk>/imports/",
+        historical_import.IssueImportJobsEndpoint.as_view(),
+        name="integrations-ws-github-issue-imports",
+    ),
+    path(
+        "workspaces/<str:slug>/github/issue-sync/<uuid:pk>/imports/<uuid:job_id>/<str:action>/",
+        historical_import.IssueImportJobActionEndpoint.as_view(),
+        name="integrations-ws-github-issue-import-action",
     ),
     path(
         "workspaces/<str:slug>/projects/<uuid:project_id>/issues/<uuid:issue_id>/github/create-issue/",

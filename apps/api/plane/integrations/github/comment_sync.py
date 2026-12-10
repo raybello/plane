@@ -52,6 +52,61 @@ def _synced_issue_for(entity: ExternalEntity):
 # --- GitHub -> Plane -------------------------------------------------------------------------
 
 
+def upsert_plane_comment(issue, entity, repository, installation, comment: Dict[str, Any], client, record=None):
+    """Create or update the Plane copy of a GitHub comment and its SyncRecord.
+
+    The record stores the GitHub markdown and the hash of the Plane HTML, so the outbound
+    sync sees nothing to send for it: the copy is never echoed back to GitHub."""
+    body = comment.get("body") or ""
+    author = comment.get("user") or {}
+    plane_user = find_plane_user(
+        issue.workspace_id,
+        provider=installation.provider,
+        host=installation.host,
+        external_user_id=author.get("id"),
+        login=author.get("login"),
+    )
+    html = markdown_to_html(
+        client, body, repository.full_name, resolve_login=login_resolver(issue.workspace_id, installation)
+    )
+    if plane_user is None:
+        html = f"<p><em>@{author.get('login', 'someone')} on GitHub</em></p>{html}"
+
+    if record is None or record.comment_id is None:
+        plane_comment = IssueComment(
+            issue=issue,
+            project_id=issue.project_id,
+            workspace_id=issue.workspace_id,
+            comment_html=html,
+            actor=plane_user or installation.bot_user,
+            external_source="github",
+            external_id=str(comment["id"]),
+        )
+        plane_comment.save(created_by_id=(plane_user or installation.bot_user).id)
+        record = SyncRecord.objects.create(
+            workspace_id=issue.workspace_id,
+            entity=entity,
+            issue=issue,
+            comment=plane_comment,
+            external_comment_id=str(comment["id"]),
+        )
+    else:
+        plane_comment = record.comment
+        plane_comment.comment_html = html
+        plane_comment.edited_at = timezone.now()
+        plane_comment.save(update_fields=["comment_html", "comment_stripped", "edited_at", "updated_at"])
+    record.snapshot = {"md": body, "html_hash": html_hash(plane_comment.comment_html)}
+    record.last_synced_at = timezone.now()
+    record.last_origin = SyncOrigin.EXTERNAL
+    record.save(update_fields=["snapshot", "last_synced_at", "last_origin", "updated_at"])
+    return plane_comment
+
+
+def is_plane_comment(body: str) -> bool:
+    """Comments Plane itself wrote on GitHub (linkbacks and comments sent from Plane)."""
+    return LINKBACK_MARK in body or PLANE_MARK in body
+
+
 def apply_github_comment(ctx: EventContext) -> str:
     gh_issue = ctx.payload.get("issue") or {}
     comment = ctx.payload.get("comment") or {}
@@ -88,49 +143,8 @@ def apply_github_comment(ctx: EventContext) -> str:
     if record is None and PLANE_MARK in body:
         return "own-comment"  # posted by Plane; its record is written right after the API call
 
-    installation = ctx.installation
-    author = comment.get("user") or {}
-    plane_user = find_plane_user(
-        issue.workspace_id,
-        provider=installation.provider,
-        host=installation.host,
-        external_user_id=author.get("id"),
-        login=author.get("login"),
-    )
-    client = GitHubClient.for_installation(installation.external_installation_id)
-    html = markdown_to_html(
-        client, body, repository.full_name, resolve_login=login_resolver(issue.workspace_id, installation)
-    )
-    if plane_user is None:
-        html = f"<p><em>@{author.get('login', 'someone')} on GitHub</em></p>{html}"
-
-    if record is None or record.comment_id is None:
-        plane_comment = IssueComment(
-            issue=issue,
-            project_id=issue.project_id,
-            workspace_id=issue.workspace_id,
-            comment_html=html,
-            actor=plane_user or installation.bot_user,
-            external_source="github",
-            external_id=str(comment["id"]),
-        )
-        plane_comment.save(created_by_id=(plane_user or installation.bot_user).id)
-        record = SyncRecord.objects.create(
-            workspace_id=issue.workspace_id,
-            entity=entity,
-            issue=issue,
-            comment=plane_comment,
-            external_comment_id=str(comment["id"]),
-        )
-    else:
-        plane_comment = record.comment
-        plane_comment.comment_html = html
-        plane_comment.edited_at = timezone.now()
-        plane_comment.save(update_fields=["comment_html", "comment_stripped", "edited_at", "updated_at"])
-    record.snapshot = {"md": body, "html_hash": html_hash(plane_comment.comment_html)}
-    record.last_synced_at = timezone.now()
-    record.last_origin = SyncOrigin.EXTERNAL
-    record.save(update_fields=["snapshot", "last_synced_at", "last_origin", "updated_at"])
+    client = GitHubClient.for_installation(ctx.installation.external_installation_id)
+    upsert_plane_comment(issue, entity, repository, ctx.installation, comment, client, record=record)
     return "synced"
 
 

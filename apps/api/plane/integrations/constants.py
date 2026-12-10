@@ -72,6 +72,14 @@ class DeliveryStatus(models.TextChoices):
     DEAD = "dead", "Failed permanently"
 
 
+class ImportStatus(models.TextChoices):
+    QUEUED = "queued", "Queued"
+    RUNNING = "running", "Running"
+    COMPLETED = "completed", "Completed"
+    FAILED = "failed", "Failed"
+    CANCELLED = "cancelled", "Cancelled"
+
+
 class PREvent(models.TextChoices):
     """PR lifecycle events that automation rules can map to a state."""
 
