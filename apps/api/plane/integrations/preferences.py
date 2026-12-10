@@ -24,6 +24,10 @@ DEFAULTS: Dict[str, Any] = {
     "assign_on_branch_copy": False,
     # Keep GitHub autolinks (KEY-123 -> Plane) on connected repos. Needs repository administration permission.
     "autolinks_enabled": False,
+    # Close a work item's open PRs when it's cancelled or marked a duplicate (unless another open item needs them).
+    "close_prs_on_cancel": True,
+    # Closing a PR that carries this label counts as merged (for merge queues outside GitHub).
+    "externally_merged_label": "externally-merged",
 }
 
 CHOICES = {"magic_word_mode": {"linear", "plane"}}

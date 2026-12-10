@@ -14,7 +14,7 @@ from django.db import transaction
 from django.db.models.signals import post_save
 from django.dispatch import receiver
 
-from plane.db.models import Issue, IssueAssignee, IssueComment, IssueLabel, Project
+from plane.db.models import Issue, IssueAssignee, IssueComment, IssueLabel, IssueRelation, Project
 
 DEBOUNCE_SECONDS = 3
 
@@ -45,11 +45,37 @@ def schedule_outbound(issue_id, project_id) -> None:
     transaction.on_commit(enqueue)
 
 
+def schedule_pr_close(issue_id, workspace_id, reason: str) -> None:
+    from plane.integrations.models import WorkItemExternalLink
+
+    if not WorkItemExternalLink.objects.filter(issue_id=issue_id, entity__kind="pull_request").exists():
+        return
+
+    def enqueue():
+        from plane.integrations.github.cancellation import close_pull_requests_task
+
+        close_pull_requests_task.delay(str(issue_id), reason)
+
+    transaction.on_commit(enqueue)
+
+
 @receiver(post_save, sender=Issue, dispatch_uid="integrations_issue_outbound")
 def issue_saved(sender, instance, raw=False, **kwargs):
     if raw or instance.deleted_at is not None:
         return
     schedule_outbound(instance.id, instance.project_id)
+    if "state_id" in getattr(instance, "_changes_on_save", []) and instance.state_id:
+        from plane.db.models import State
+
+        if State.objects.filter(pk=instance.state_id, group="cancelled").exists():
+            schedule_pr_close(instance.id, instance.workspace_id, "cancelled")
+
+
+@receiver(post_save, sender=IssueRelation, dispatch_uid="integrations_issue_duplicate")
+def issue_duplicate_saved(sender, instance, created=False, raw=False, **kwargs):
+    if raw or not created or instance.relation_type != "duplicate":
+        return
+    schedule_pr_close(instance.issue_id, instance.workspace_id, "marked as a duplicate")
 
 
 @receiver(post_save, sender=IssueLabel, dispatch_uid="integrations_issue_label_outbound")
