@@ -14,6 +14,8 @@ import type {
   TGitHubInstallation,
   TGitHubSettings,
   TGitHubUserMapping,
+  TImportJob,
+  TImportJobFilters,
   TIssueSyncMapping,
   TIssueSyncOptions,
   TProjectAutomation,
@@ -107,6 +109,28 @@ export class GitHubIntegrationService extends APIService {
 
   removeIssueSync(workspaceSlug: string, mappingId: string): Promise<void> {
     return unwrap(this.delete(`/api/integrations/workspaces/${workspaceSlug}/github/issue-sync/${mappingId}/`));
+  }
+
+  listIssueImports(workspaceSlug: string, mappingId: string): Promise<{ jobs: TImportJob[] }> {
+    return unwrap(this.get(`/api/integrations/workspaces/${workspaceSlug}/github/issue-sync/${mappingId}/imports/`));
+  }
+
+  startIssueImport(workspaceSlug: string, mappingId: string, filters: TImportJobFilters): Promise<TImportJob> {
+    return unwrap(
+      this.post(`/api/integrations/workspaces/${workspaceSlug}/github/issue-sync/${mappingId}/imports/`, filters)
+    );
+  }
+
+  cancelIssueImport(workspaceSlug: string, mappingId: string, jobId: string): Promise<TImportJob> {
+    return unwrap(
+      this.post(`/api/integrations/workspaces/${workspaceSlug}/github/issue-sync/${mappingId}/imports/${jobId}/cancel/`)
+    );
+  }
+
+  resumeIssueImport(workspaceSlug: string, mappingId: string, jobId: string): Promise<TImportJob> {
+    return unwrap(
+      this.post(`/api/integrations/workspaces/${workspaceSlug}/github/issue-sync/${mappingId}/imports/${jobId}/resume/`)
+    );
   }
 
   createGitHubIssue(

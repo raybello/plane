@@ -20,6 +20,7 @@ from plane.integrations.constants import (
     DeliveryStatus,
     EntityKind,
     GITHUB_DOT_COM,
+    ImportStatus,
     LinkSource,
     LinkType,
     PREvent,
@@ -337,3 +338,44 @@ class IntegrationSetting(IntegrationBaseModel):
         constraints = [
             models.UniqueConstraint(fields=["workspace", "provider", "key"], name="integration_setting_unique")
         ]
+
+
+class IntegrationImportJob(IntegrationBaseModel):
+    """A backfill of existing provider issues into a mapped project, processed one page at a time.
+
+    The cursor is (page, index): the next page of the issues API to fetch and the next item on it.
+    current_entity is set while an item's comments are still being imported, so a resumed run
+    finishes them instead of counting the item as already linked."""
+
+    workspace = models.ForeignKey("db.Workspace", on_delete=models.CASCADE, related_name="+")
+    mapping = models.ForeignKey(IntegrationRepoProjectMapping, on_delete=models.CASCADE, related_name="import_jobs")
+    # {"state": "open|closed|all", "labels": [...], "since": "<ISO 8601>"}
+    filters = models.JSONField(default=dict, blank=True)
+    status = models.CharField(max_length=16, choices=ImportStatus.choices, default=ImportStatus.QUEUED)
+    page = models.PositiveIntegerField(default=1)
+    index = models.PositiveIntegerField(default=0)
+    current_entity = models.ForeignKey(
+        ExternalEntity, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    imported_count = models.PositiveIntegerField(default=0)
+    skipped_count = models.PositiveIntegerField(default=0)
+    failed_count = models.PositiveIntegerField(default=0)
+    attempts = models.PositiveIntegerField(default=0)
+    last_error = models.TextField(blank=True, default="")
+    # Set while a worker processes a page, so a duplicate task can't run the same job twice.
+    locked_until = models.DateTimeField(null=True, blank=True)
+    # When the next page runs (set while waiting out a rate limit).
+    next_run_at = models.DateTimeField(null=True, blank=True)
+    started_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    started_at = models.DateTimeField(null=True, blank=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "integration_import_jobs"
+        ordering = ("-created_at",)
+        indexes = [models.Index(fields=["mapping", "created_at"], name="integration_import_map_idx")]
+
+    def __str__(self):
+        return f"import {self.mapping_id} ({self.status})"

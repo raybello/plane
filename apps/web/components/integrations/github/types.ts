@@ -187,3 +187,28 @@ export type TIssueSyncOptions = {
   repositories: { id: string; full_name: string }[];
   projects: { id: string; name: string; identifier: string; states: { id: string; name: string; group: string }[] }[];
 };
+
+export type TImportJobStatus = "queued" | "running" | "completed" | "failed" | "cancelled";
+
+export type TImportJobFilters = {
+  state?: "open" | "closed" | "all";
+  labels?: string[];
+  since?: string;
+};
+
+export type TImportJob = {
+  id: string;
+  mapping_id: string;
+  filters: TImportJobFilters;
+  status: TImportJobStatus;
+  page: number;
+  imported: number;
+  skipped: number;
+  failed: number;
+  last_error: string;
+  waiting_until: string | null;
+  started_by: { id: string; display_name: string } | null;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+};

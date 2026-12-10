@@ -21,6 +21,7 @@ from plane.integrations.github import (  # noqa: E402,F401
     comment_sync,
     commits,
     git_workflow,
+    historical_import,
     issue_handlers,
     pr_automation,
     previews,

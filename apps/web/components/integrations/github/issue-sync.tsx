@@ -11,7 +11,7 @@ import { setToast } from "@plane/blocks/toast";
 // services
 import { githubIntegrationService } from "@/services/integrations/github-integration.service";
 // local
-import type { TIssueSyncMapping, TIssueSyncOptions, TSyncDirection } from "./types";
+import type { TImportJob, TImportJobStatus, TIssueSyncMapping, TIssueSyncOptions, TSyncDirection } from "./types";
 
 const fieldClassName =
   "rounded-md border border-subtle bg-layer-2 px-2 py-1 text-body-xs-regular text-primary focus:border-accent-strong focus:outline-none";
@@ -32,6 +32,205 @@ const STATE_ROWS: { key: "open" | "completed" | "not_planned" | "duplicate"; lab
 
 function errorMessage(error: unknown) {
   return (error as { error?: string })?.error;
+}
+
+const ACTIVE_IMPORT_STATUSES: ReadonlySet<TImportJobStatus> = new Set(["queued", "running"]);
+
+function importStatusLabel(job: TImportJob): string {
+  if (job.status === "queued") return "Queued";
+  if (job.status === "running") {
+    if (job.waiting_until) {
+      const until = new Date(job.waiting_until);
+      if (!Number.isNaN(until.getTime()) && until.getTime() > Date.now()) {
+        return `Paused for GitHub rate limit until ${until.toLocaleTimeString()}`;
+      }
+    }
+    return `Importing (page ${job.page})`;
+  }
+  if (job.status === "completed") return "Completed";
+  if (job.status === "cancelled") return "Cancelled";
+  return "Failed";
+}
+
+function formatImportFilters(job: TImportJob): string {
+  const parts: string[] = [job.filters.state ?? "open"];
+  if (job.filters.labels && job.filters.labels.length > 0) {
+    parts.push(`labels: ${job.filters.labels.join(", ")}`);
+  }
+  if (job.filters.since) {
+    parts.push(`since ${job.filters.since.slice(0, 10)}`);
+  }
+  return parts.join(" · ");
+}
+
+function HistoricalImport(props: { workspaceSlug: string; mappingId: string }) {
+  const { workspaceSlug, mappingId } = props;
+  const { data, mutate } = useSWR(
+    `GITHUB_ISSUE_IMPORTS_${workspaceSlug}_${mappingId}`,
+    () => githubIntegrationService.listIssueImports(workspaceSlug, mappingId),
+    {
+      refreshInterval: (current) => (current?.jobs.some((job) => ACTIVE_IMPORT_STATUSES.has(job.status)) ? 3000 : 0),
+    }
+  );
+  const [stateFilter, setStateFilter] = useState<"open" | "closed" | "all">("open");
+  const [labelsInput, setLabelsInput] = useState("");
+  const [since, setSince] = useState("");
+  const [starting, setStarting] = useState(false);
+  const [actingJobId, setActingJobId] = useState<string | null>(null);
+
+  const jobs = data?.jobs ?? [];
+  const hasActiveJob = jobs.some((job) => ACTIVE_IMPORT_STATUSES.has(job.status));
+
+  const start = async () => {
+    setStarting(true);
+    try {
+      const labels = labelsInput
+        .split(",")
+        .map((label) => label.trim())
+        .filter(Boolean);
+      await githubIntegrationService.startIssueImport(workspaceSlug, mappingId, {
+        state: stateFilter,
+        labels,
+        ...(since ? { since } : {}),
+      });
+      void mutate();
+    } catch (error) {
+      setToast({ type: "error", title: "Couldn't start import", message: errorMessage(error) });
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  const cancel = async (jobId: string) => {
+    setActingJobId(jobId);
+    try {
+      await githubIntegrationService.cancelIssueImport(workspaceSlug, mappingId, jobId);
+      void mutate();
+    } catch (error) {
+      setToast({ type: "error", title: "Couldn't cancel import", message: errorMessage(error) });
+    } finally {
+      setActingJobId(null);
+    }
+  };
+
+  const resume = async (jobId: string) => {
+    setActingJobId(jobId);
+    try {
+      await githubIntegrationService.resumeIssueImport(workspaceSlug, mappingId, jobId);
+      void mutate();
+    } catch (error) {
+      setToast({ type: "error", title: "Couldn't resume import", message: errorMessage(error) });
+    } finally {
+      setActingJobId(null);
+    }
+  };
+
+  return (
+    <div className="space-y-3 border-t border-subtle pt-4">
+      <div>
+        <div className="text-body-xs-medium text-primary">Import existing issues</div>
+        <p className="text-body-xs-regular text-tertiary">
+          Backfill existing GitHub issues into this project. Pull requests and already-synced issues are skipped.
+        </p>
+      </div>
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="flex flex-col gap-1 text-body-xs-regular text-secondary">
+          State
+          <select
+            className={fieldClassName}
+            value={stateFilter}
+            disabled={hasActiveJob}
+            onChange={(event) => setStateFilter(event.target.value as "open" | "closed" | "all")}
+          >
+            <option value="open">Open</option>
+            <option value="closed">Closed</option>
+            <option value="all">Open and closed</option>
+          </select>
+        </label>
+        <label className="flex flex-col gap-1 text-body-xs-regular text-secondary">
+          Labels (any of, comma-separated)
+          <input
+            type="text"
+            className={fieldClassName}
+            placeholder="bug, feature"
+            value={labelsInput}
+            disabled={hasActiveJob}
+            onChange={(event) => setLabelsInput(event.target.value)}
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-body-xs-regular text-secondary">
+          Updated since
+          <input
+            type="date"
+            className={fieldClassName}
+            value={since}
+            disabled={hasActiveJob}
+            onChange={(event) => setSince(event.target.value)}
+          />
+        </label>
+        <Button
+          variant="secondary"
+          size="sm"
+          stretch="auto"
+          loading={starting}
+          disabled={hasActiveJob}
+          label="Import existing issues"
+          onClick={() => void start()}
+        />
+      </div>
+      {jobs.length > 0 && (
+        <div className="space-y-2">
+          {jobs.slice(0, 5).map((job) => {
+            const active = ACTIVE_IMPORT_STATUSES.has(job.status);
+            return (
+              <div
+                key={job.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-subtle bg-layer-2 px-3 py-2 text-body-xs-regular"
+              >
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-2 text-primary">
+                    <span className="font-medium">{importStatusLabel(job)}</span>
+                    <span className="text-tertiary">·</span>
+                    <span className="text-secondary">
+                      {job.imported} imported, {job.skipped} skipped
+                      {job.failed > 0 ? `, ${job.failed} failed` : ""}
+                    </span>
+                  </div>
+                  <div className="text-tertiary">
+                    {formatImportFilters(job)}
+                    {job.started_by ? ` · by ${job.started_by.display_name}` : ""}
+                  </div>
+                  {job.last_error && <div className="text-danger-primary">{job.last_error}</div>}
+                </div>
+                <div className="flex items-center gap-2">
+                  {active && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      stretch="auto"
+                      loading={actingJobId === job.id}
+                      label="Cancel"
+                      onClick={() => void cancel(job.id)}
+                    />
+                  )}
+                  {job.status === "failed" && !hasActiveJob && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      stretch="auto"
+                      loading={actingJobId === job.id}
+                      label="Resume"
+                      onClick={() => void resume(job.id)}
+                    />
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
 }
 
 function MappingEditor(props: {
@@ -151,6 +350,10 @@ function MappingEditor(props: {
           “priority: high” style labels on GitHub.
         </p>
       </div>
+
+      {(mapping.direction === "inbound" || mapping.direction === "bidirectional") && (
+        <HistoricalImport workspaceSlug={workspaceSlug} mappingId={mapping.id} />
+      )}
 
       <button
         type="button"
