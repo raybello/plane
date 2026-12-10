@@ -11,10 +11,14 @@ import logging
 from plane.integrations.constants import Provider
 from plane.integrations.events.registry import EventContext, on
 
+# Feature handler modules register themselves on import.
+from plane.integrations.github import installations  # noqa: E402,F401
+
 logger = logging.getLogger("plane.integrations")
 
 
 @on(Provider.GITHUB, "ping")
+@on(Provider.GITHUB_ENTERPRISE, "ping")
 def handle_ping(ctx: EventContext):
     logger.info(
         "GitHub webhook ping received", extra={"zen": ctx.payload.get("zen"), "hook_id": ctx.payload.get("hook_id")}
@@ -23,6 +27,7 @@ def handle_ping(ctx: EventContext):
 
 
 @on(Provider.GITHUB, "meta", "deleted")
+@on(Provider.GITHUB_ENTERPRISE, "meta", "deleted")
 def handle_app_webhook_deleted(ctx: EventContext):
     # The App's webhook was deleted on GitHub: nothing more will arrive until it is recreated.
     logger.warning("GitHub App webhook was deleted on GitHub", extra={"hook_id": ctx.payload.get("hook_id")})

@@ -4,8 +4,49 @@
 
 from django.urls import path
 
+from plane.integrations.api import views
 from plane.integrations.webhooks.views import github_webhook
 
 urlpatterns = [
     path("github/webhook/", github_webhook, name="integrations-github-webhook"),
+    # Instance setup (God Mode)
+    path("github/app/", views.GitHubAppAdminEndpoint.as_view(), name="integrations-github-app"),
+    path("github/app/manifest/", views.GitHubAppManifestEndpoint.as_view(), name="integrations-github-manifest"),
+    path(
+        "github/app/manifest/callback/",
+        views.GitHubAppManifestCallbackEndpoint.as_view(),
+        name="integrations-github-manifest-callback",
+    ),
+    # Browser callbacks from GitHub
+    path(
+        "github/install/callback/",
+        views.GitHubInstallCallbackEndpoint.as_view(),
+        name="integrations-github-install-callback",
+    ),
+    path("github/oauth/callback/", views.GitHubOAuthCallbackEndpoint.as_view(), name="integrations-github-oauth"),
+    # Workspace
+    path("workspaces/<str:slug>/github/", views.WorkspaceGitHubEndpoint.as_view(), name="integrations-ws-github"),
+    path(
+        "workspaces/<str:slug>/github/install/",
+        views.WorkspaceGitHubInstallEndpoint.as_view(),
+        name="integrations-ws-github-install",
+    ),
+    path(
+        "workspaces/<str:slug>/github/installations/<uuid:pk>/",
+        views.WorkspaceGitHubInstallationEndpoint.as_view(),
+        name="integrations-ws-github-installation",
+    ),
+    path(
+        "workspaces/<str:slug>/github/user-mappings/",
+        views.WorkspaceGitHubUserMappingEndpoint.as_view(),
+        name="integrations-ws-github-user-mappings",
+    ),
+    path(
+        "workspaces/<str:slug>/github/user-mappings/<uuid:pk>/",
+        views.WorkspaceGitHubUserMappingDetailEndpoint.as_view(),
+        name="integrations-ws-github-user-mapping",
+    ),
+    # Current user
+    path("users/me/github/", views.UserGitHubAccountEndpoint.as_view(), name="integrations-me-github"),
+    path("users/me/github/connect/", views.UserGitHubConnectEndpoint.as_view(), name="integrations-me-github-connect"),
 ]

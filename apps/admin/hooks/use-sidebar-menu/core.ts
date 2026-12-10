@@ -8,6 +8,7 @@
 import {
   AiStarFourOutline,
   ImageOutline,
+  IntegrationsOutline,
   LockOutline,
   MailOutline,
   SettingsOutline,
@@ -16,7 +17,14 @@ import {
 // types
 import type { TSidebarMenuItem } from "./types";
 
-export type TCoreSidebarMenuKey = "general" | "email" | "workspace" | "authentication" | "ai" | "image";
+export type TCoreSidebarMenuKey =
+  | "general"
+  | "email"
+  | "workspace"
+  | "authentication"
+  | "ai"
+  | "image"
+  | "integrations";
 
 export const coreSidebarMenuLinks: Record<TCoreSidebarMenuKey, TSidebarMenuItem> = {
   general: {
@@ -54,5 +62,11 @@ export const coreSidebarMenuLinks: Record<TCoreSidebarMenuKey, TSidebarMenuItem>
     name: "Images in Plane",
     description: "Allow third-party image libraries.",
     href: `/image/`,
+  },
+  integrations: {
+    Icon: IntegrationsOutline,
+    name: "GitHub",
+    description: "Set up the GitHub App for pull request and issue integrations.",
+    href: `/integrations/github/`,
   },
 };
