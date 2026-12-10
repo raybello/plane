@@ -1,0 +1,336 @@
+# Copyright (c) 2023-present Plane Software, Inc. and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+# See the LICENSE file for details.
+
+"""Data model for external integrations (GitHub first).
+
+These tables live in their own app so the fork never alters upstream tables.
+Rows are hard-deleted: integration state is derived from the provider, so
+there is nothing to restore, and hard deletes keep the unique constraints
+simple.
+"""
+
+import uuid
+
+from django.conf import settings
+from django.db import models
+
+from plane.integrations.constants import (
+    AccountType,
+    DeliveryStatus,
+    EntityKind,
+    GITHUB_DOT_COM,
+    LinkSource,
+    LinkType,
+    PREvent,
+    Provider,
+    RepositorySelection,
+    SyncDirection,
+    SyncOrigin,
+    SyncTrigger,
+)
+
+
+class IntegrationBaseModel(models.Model):
+    id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False, db_index=True, primary_key=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        abstract = True
+
+
+class IntegrationInstallation(IntegrationBaseModel):
+    """A provider app installed on an external account (GitHub org or user), linked to one workspace."""
+
+    workspace = models.ForeignKey("db.Workspace", on_delete=models.CASCADE, related_name="integration_installations")
+    provider = models.CharField(max_length=32, choices=Provider.choices, default=Provider.GITHUB)
+    host = models.CharField(max_length=255, default=GITHUB_DOT_COM)
+    external_installation_id = models.BigIntegerField()
+    account_id = models.BigIntegerField()
+    account_login = models.CharField(max_length=255)
+    account_type = models.CharField(max_length=32, choices=AccountType.choices, default=AccountType.ORGANIZATION)
+    account_avatar_url = models.TextField(blank=True, default="")
+    repository_selection = models.CharField(
+        max_length=16, choices=RepositorySelection.choices, default=RepositorySelection.SELECTED
+    )
+    permissions = models.JSONField(default=dict, blank=True)
+    events = models.JSONField(default=list, blank=True)
+    suspended_at = models.DateTimeField(null=True, blank=True)
+    installed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    bot_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    config = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        db_table = "integration_installations"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["provider", "host", "external_installation_id"], name="integration_installation_unique"
+            ),
+            # One external account (e.g. a GitHub org) can feed only one workspace.
+            models.UniqueConstraint(fields=["provider", "host", "account_id"], name="integration_account_unique"),
+        ]
+
+    def __str__(self):
+        return f"{self.provider}:{self.host}/{self.account_login}"
+
+
+class IntegrationRepository(IntegrationBaseModel):
+    installation = models.ForeignKey(IntegrationInstallation, on_delete=models.CASCADE, related_name="repositories")
+    workspace = models.ForeignKey("db.Workspace", on_delete=models.CASCADE, related_name="integration_repositories")
+    external_repo_id = models.BigIntegerField()
+    full_name = models.CharField(max_length=255)
+    default_branch = models.CharField(max_length=255, blank=True, default="")
+    is_private = models.BooleanField(default=True)
+    is_archived = models.BooleanField(default=False)
+    html_url = models.TextField(blank=True, default="")
+    # Set when the repo is removed from the installation; kept so links still resolve.
+    removed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "integration_repositories"
+        constraints = [
+            models.UniqueConstraint(fields=["installation", "external_repo_id"], name="integration_repository_unique")
+        ]
+        indexes = [models.Index(fields=["workspace", "full_name"], name="integration_repo_ws_name_idx")]
+
+    def __str__(self):
+        return self.full_name
+
+    @property
+    def owner(self):
+        return self.full_name.split("/", 1)[0]
+
+    @property
+    def name(self):
+        return self.full_name.split("/", 1)[-1]
+
+
+class IntegrationUserAccount(IntegrationBaseModel):
+    """A Plane user's personal account on the provider, with encrypted OAuth tokens."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="integration_accounts")
+    provider = models.CharField(max_length=32, choices=Provider.choices, default=Provider.GITHUB)
+    host = models.CharField(max_length=255, default=GITHUB_DOT_COM)
+    external_user_id = models.BigIntegerField()
+    login = models.CharField(max_length=255)
+    avatar_url = models.TextField(blank=True, default="")
+    access_token = models.TextField(blank=True, default="")  # encrypted
+    refresh_token = models.TextField(blank=True, default="")  # encrypted
+    access_token_expires_at = models.DateTimeField(null=True, blank=True)
+    refresh_token_expires_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "integration_user_accounts"
+        constraints = [
+            models.UniqueConstraint(fields=["user", "provider", "host"], name="integration_user_account_unique"),
+            models.UniqueConstraint(
+                fields=["provider", "host", "external_user_id"], name="integration_user_external_unique"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.provider}:{self.login}"
+
+
+class ExternalUserMapping(IntegrationBaseModel):
+    """Maps an external login to a Plane user inside a workspace (admin-managed or from a connected account)."""
+
+    workspace = models.ForeignKey("db.Workspace", on_delete=models.CASCADE, related_name="integration_user_mappings")
+    provider = models.CharField(max_length=32, choices=Provider.choices, default=Provider.GITHUB)
+    host = models.CharField(max_length=255, default=GITHUB_DOT_COM)
+    external_user_id = models.BigIntegerField()
+    login = models.CharField(max_length=255)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+
+    class Meta:
+        db_table = "integration_user_mappings"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["workspace", "provider", "host", "external_user_id"], name="integration_user_mapping_unique"
+            )
+        ]
+
+
+class IntegrationRepoProjectMapping(IntegrationBaseModel):
+    repository = models.ForeignKey(IntegrationRepository, on_delete=models.CASCADE, related_name="project_mappings")
+    project = models.ForeignKey("db.Project", on_delete=models.CASCADE, related_name="integration_repo_mappings")
+    workspace = models.ForeignKey("db.Workspace", on_delete=models.CASCADE, related_name="+")
+    issue_sync_direction = models.CharField(max_length=16, choices=SyncDirection.choices, default=SyncDirection.NONE)
+    issue_sync_trigger = models.CharField(max_length=16, choices=SyncTrigger.choices, default=SyncTrigger.ALL)
+    # {"open": <state uuid>, "completed": <uuid>, "not_planned": <uuid>, "duplicate": <uuid>}
+    state_map = models.JSONField(default=dict, blank=True)
+    # Which fields sync and how (labels, assignees, priority, milestone -> module|cycle, ...)
+    field_map = models.JSONField(default=dict, blank=True)
+    pr_automation_enabled = models.BooleanField(default=True)
+    config = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        db_table = "integration_repo_project_mappings"
+        constraints = [
+            models.UniqueConstraint(fields=["repository", "project"], name="integration_repo_project_unique")
+        ]
+
+    def save(self, *args, **kwargs):
+        self.workspace_id = self.project.workspace_id
+        super().save(*args, **kwargs)
+
+
+class PRAutomationRule(IntegrationBaseModel):
+    """Maps a PR event (optionally for one repo and target branch) to a work item state."""
+
+    project = models.ForeignKey("db.Project", on_delete=models.CASCADE, related_name="integration_pr_rules")
+    workspace = models.ForeignKey("db.Workspace", on_delete=models.CASCADE, related_name="+")
+    repository = models.ForeignKey(
+        IntegrationRepository, on_delete=models.CASCADE, null=True, blank=True, related_name="pr_rules"
+    )
+    event = models.CharField(max_length=32, choices=PREvent.choices)
+    # Empty pattern = any target branch.
+    base_branch_pattern = models.CharField(max_length=255, blank=True, default="")
+    is_regex = models.BooleanField(default=False)
+    # Null target state with a branch pattern = explicit "no action" override.
+    target_state = models.ForeignKey("db.State", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    sequence = models.FloatField(default=65535)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        db_table = "integration_pr_automation_rules"
+        ordering = ("sequence", "created_at")
+        indexes = [models.Index(fields=["project", "event"], name="integration_pr_rule_evt_idx")]
+
+    def save(self, *args, **kwargs):
+        self.workspace_id = self.project.workspace_id
+        super().save(*args, **kwargs)
+
+
+class ExternalEntity(IntegrationBaseModel):
+    """A provider object we track: PR, branch, commit, issue or deployment."""
+
+    workspace = models.ForeignKey("db.Workspace", on_delete=models.CASCADE, related_name="integration_entities")
+    provider = models.CharField(max_length=32, choices=Provider.choices, default=Provider.GITHUB)
+    repository = models.ForeignKey(
+        IntegrationRepository, on_delete=models.CASCADE, null=True, blank=True, related_name="entities"
+    )
+    kind = models.CharField(max_length=32, choices=EntityKind.choices)
+    # PR/issue: GitHub node id; branch: ref name; commit: sha; deployment: id.
+    external_id = models.CharField(max_length=255)
+    number = models.IntegerField(null=True, blank=True)
+    title = models.TextField(blank=True, default="")
+    url = models.TextField(blank=True, default="")
+    state = models.CharField(max_length=32, blank=True, default="")
+    author_login = models.CharField(max_length=255, blank=True, default="")
+    data = models.JSONField(default=dict, blank=True)
+    external_updated_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "integration_external_entities"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["provider", "repository", "kind", "external_id"], name="integration_entity_unique"
+            )
+        ]
+        indexes = [models.Index(fields=["repository", "kind", "number"], name="integration_entity_num_idx")]
+
+    def __str__(self):
+        return f"{self.kind}:{self.external_id}"
+
+
+class WorkItemExternalLink(IntegrationBaseModel):
+    workspace = models.ForeignKey("db.Workspace", on_delete=models.CASCADE, related_name="+")
+    project = models.ForeignKey("db.Project", on_delete=models.CASCADE, related_name="+")
+    issue = models.ForeignKey("db.Issue", on_delete=models.CASCADE, related_name="integration_links")
+    entity = models.ForeignKey(ExternalEntity, on_delete=models.CASCADE, related_name="work_item_links")
+    link_type = models.CharField(max_length=16, choices=LinkType.choices, default=LinkType.CONTRIBUTES)
+    source = models.CharField(max_length=16, choices=LinkSource.choices, default=LinkSource.MANUAL)
+    # "skip PROJ-1" was used: keep the row so the link is not re-created on later pushes.
+    is_skipped = models.BooleanField(default=False)
+    metadata = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        db_table = "integration_work_item_links"
+        constraints = [models.UniqueConstraint(fields=["issue", "entity"], name="integration_work_item_link_unique")]
+
+    def save(self, *args, **kwargs):
+        self.project_id = self.issue.project_id
+        self.workspace_id = self.issue.workspace_id
+        super().save(*args, **kwargs)
+
+
+class SyncRecord(IntegrationBaseModel):
+    """Last synced fingerprint of a work item or comment, used for echo suppression and conflict checks."""
+
+    workspace = models.ForeignKey("db.Workspace", on_delete=models.CASCADE, related_name="+")
+    entity = models.ForeignKey(ExternalEntity, on_delete=models.CASCADE, related_name="sync_records")
+    issue = models.ForeignKey("db.Issue", on_delete=models.CASCADE, null=True, blank=True, related_name="+")
+    comment = models.ForeignKey("db.IssueComment", on_delete=models.CASCADE, null=True, blank=True, related_name="+")
+    # Provider-side comment id when the record tracks a comment.
+    external_comment_id = models.CharField(max_length=255, blank=True, default="")
+    last_synced_hash = models.CharField(max_length=64, blank=True, default="")
+    last_synced_at = models.DateTimeField(null=True, blank=True)
+    last_origin = models.CharField(max_length=16, choices=SyncOrigin.choices, blank=True, default="")
+    # {"title": "2026-12-09T10:00:00Z", ...} for field-level last-writer-wins.
+    field_timestamps = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        db_table = "integration_sync_records"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["entity", "issue"],
+                condition=models.Q(comment__isnull=True),
+                name="integration_sync_issue_unique",
+            ),
+            models.UniqueConstraint(
+                fields=["entity", "comment"],
+                condition=models.Q(comment__isnull=False),
+                name="integration_sync_comment_unique",
+            ),
+        ]
+
+
+class WebhookDelivery(IntegrationBaseModel):
+    """Every inbound provider webhook, stored before processing (dedupe, retry, replay)."""
+
+    provider = models.CharField(max_length=32, choices=Provider.choices, default=Provider.GITHUB)
+    host = models.CharField(max_length=255, default=GITHUB_DOT_COM)
+    delivery_id = models.CharField(max_length=64)
+    event = models.CharField(max_length=64)
+    action = models.CharField(max_length=64, blank=True, default="")
+    external_installation_id = models.BigIntegerField(null=True, blank=True)
+    payload = models.JSONField(default=dict)
+    status = models.CharField(max_length=16, choices=DeliveryStatus.choices, default=DeliveryStatus.RECEIVED)
+    attempts = models.PositiveIntegerField(default=0)
+    last_error = models.TextField(blank=True, default="")
+    processed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "integration_webhook_deliveries"
+        ordering = ("-created_at",)
+        constraints = [
+            models.UniqueConstraint(fields=["provider", "host", "delivery_id"], name="integration_delivery_unique")
+        ]
+        indexes = [
+            models.Index(fields=["status", "created_at"], name="integration_delivery_st_idx"),
+            models.Index(fields=["external_installation_id", "created_at"], name="integration_delivery_inst_idx"),
+        ]
+
+    def __str__(self):
+        return f"{self.event}.{self.action} {self.delivery_id}"
+
+
+class IntegrationSetting(IntegrationBaseModel):
+    """Workspace-level integration settings (branch name format, magic-word mode, linkbacks...)."""
+
+    workspace = models.ForeignKey("db.Workspace", on_delete=models.CASCADE, related_name="integration_settings")
+    provider = models.CharField(max_length=32, choices=Provider.choices, default=Provider.GITHUB)
+    key = models.CharField(max_length=64)
+    value = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        db_table = "integration_settings"
+        constraints = [
+            models.UniqueConstraint(fields=["workspace", "provider", "key"], name="integration_setting_unique")
+        ]

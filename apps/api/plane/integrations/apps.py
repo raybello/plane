@@ -1,0 +1,16 @@
+# Copyright (c) 2023-present Plane Software, Inc. and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+# See the LICENSE file for details.
+
+from django.apps import AppConfig
+
+
+class IntegrationsConfig(AppConfig):
+    name = "plane.integrations"
+    label = "integrations"
+    verbose_name = "Integrations"
+    default_auto_field = "django.db.models.BigAutoField"
+
+    def ready(self):
+        # Register the built-in event handlers with the router.
+        from plane.integrations.github import handlers  # noqa: F401
