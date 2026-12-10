@@ -1,0 +1,56 @@
+# Local overrides: whole stack in Docker, served at https://plane.raybello.com (Cloudflare Tunnel) and http://10.0.0.98 on the LAN
+services:
+  # Raise the static-asset rate limit (300/min → 20000/min). All LAN clients reach
+  # web/admin from one NAT IP, so the stock limit returns 429 during normal use.
+  web:
+    volumes:
+      - ./.local-caddy/Caddyfile.web:/etc/caddy/Caddyfile:ro
+  admin:
+    volumes:
+      - ./.local-caddy/Caddyfile.admin:/etc/caddy/Caddyfile:ro
+  api:
+    depends_on: [plane-db, plane-redis, plane-mq, plane-minio]
+  migrator:
+    depends_on: [plane-db, plane-redis]
+  live:
+    environment:
+      API_BASE_URL: http://api:8000
+      WEB_BASE_URL: https://plane.raybello.com
+      LIVE_BASE_PATH: /live
+      LIVE_SERVER_SECRET_KEY: ${LIVE_SERVER_SECRET_KEY}
+      REDIS_URL: redis://plane-redis:6379/
+    depends_on: [api, plane-redis]
+  proxy:
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-0.0.0.0/0}
+      CERT_ACME_CA: ${CERT_ACME_CA}
+      CERT_EMAIL: ${CERT_EMAIL}
+      CERT_ACME_DNS: ${CERT_ACME_DNS}
+    depends_on: [web, api, space, admin, live]
+
+  # Remote Plane MCP server (API-key auth at /http/api-key/mcp), public at https://plane-mcp.raybello.com
+  plane-mcp:
+    build: ./.local-plane-mcp
+    container_name: plane-mcp
+    environment:
+      PLANE_BASE_URL: https://plane.raybello.com
+      PLANE_INTERNAL_BASE_URL: http://api:8000
+      PLANE_OAUTH_PROVIDER_BASE_URL: https://plane-mcp.raybello.com
+      # Plane CE has no OAuth provider; the OAuth endpoints are unused but the server requires these.
+      PLANE_OAUTH_PROVIDER_CLIENT_ID: unused
+      PLANE_OAUTH_PROVIDER_CLIENT_SECRET: unused
+    depends_on: [api]
+    restart: unless-stopped
+
+  # Cloudflare Tunnel: serves the stack at https://plane.raybello.com (tunnel "plane").
+  # Config and credentials live in ~/.cloudflared (outside the repo).
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: cloudflared
+    command: tunnel --no-autoupdate --config /etc/cloudflared/config.yml run
+    volumes:
+      - ${HOME}/.cloudflared/plane.yml:/etc/cloudflared/config.yml:ro
+      - ${HOME}/.cloudflared/827d4cc6-9fe5-494c-84bc-420c8171ab81.json:/etc/cloudflared/credentials.json:ro
+    depends_on: [proxy, plane-mcp]
+    restart: unless-stopped

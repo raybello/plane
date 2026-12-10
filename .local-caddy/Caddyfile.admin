@@ -1,0 +1,38 @@
+{
+	servers {
+		trusted_proxies static private_ranges
+	}
+
+	order rate_limit before file_server
+}
+
+:3000 {
+	root * /usr/share/caddy/html
+
+	# LOCAL OVERRIDE: behind proxy + Colima NAT every client shares one IP (172.18.0.1),
+	# and an SPA page load fetches hundreds of chunks, so 300/min returned 429s.
+	rate_limit {
+		zone static {
+			key {client_ip}
+			events 20000
+			window 1m
+		}
+	}
+
+	# Security headers (HSTS is set at the TLS terminator)
+	header {
+		X-Frame-Options "DENY"
+		X-Content-Type-Options "nosniff"
+		X-XSS-Protection "1; mode=block"
+	}
+
+	# SPA fallback: the admin build is served from /god-mode
+	try_files {path} /god-mode/index.html
+	file_server
+
+	# Access logs to stdout (default in Caddy)
+	log {
+		output stdout
+		format console
+	}
+}
