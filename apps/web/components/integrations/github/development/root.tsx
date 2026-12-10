@@ -14,6 +14,7 @@ import { IssueDetailSidebarGroup } from "@/components/issues/issue-detail/sideba
 import { githubIntegrationService } from "@/services/integrations/github-integration.service";
 // local
 import type { TDevelopmentLink } from "../types";
+import { DevelopmentBranchTools } from "./branch";
 import { DevelopmentEntityRow } from "./entity-row";
 
 type Props = {
@@ -91,6 +92,14 @@ export function IssueDevelopmentSection(props: Props) {
       <div className="w-full border-t border-subtle" />
       <IssueDetailSidebarGroup label="Development">
         <div className="flex flex-col gap-1">
+          <DevelopmentBranchTools
+            workspaceSlug={workspaceSlug}
+            projectId={projectId}
+            issueId={issueId}
+            data={data}
+            canEdit={canEdit}
+            onChange={() => void mutate()}
+          />
           {data.links.length === 0 && !adding && (
             <p className="px-2 text-caption-md-regular text-placeholder">
               Mention this work item in a branch name or pull request to link it.

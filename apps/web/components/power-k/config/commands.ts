@@ -5,6 +5,7 @@
  */
 
 // local imports
+import { useGitHubPowerKCommands } from "@/components/integrations/github/power-k";
 import type { TPowerKCommandConfig } from "../core/types";
 import { usePowerKContextBasedActions } from "../ui/pages/context-based";
 import { usePowerKAccountCommands } from "./account-commands";
@@ -22,11 +23,13 @@ export const useProjectsAppPowerKCommands = (): TPowerKCommandConfig[] => {
   const miscellaneousCommands = usePowerKMiscellaneousCommands();
   const preferencesCommands = usePowerKPreferencesCommands();
   const helpCommands = usePowerKHelpCommands();
+  const githubCommands = useGitHubPowerKCommands();
 
   return [
     ...navigationCommands,
     ...creationCommands,
     ...contextualCommands,
+    ...githubCommands,
     ...accountCommands,
     ...miscellaneousCommands,
     ...preferencesCommands,

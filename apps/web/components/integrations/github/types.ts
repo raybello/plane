@@ -57,6 +57,9 @@ export type TGitHubSettings = {
   linkback_enabled: boolean;
   auto_assign_author: boolean;
   branch_name_format: string;
+  start_on_branch_copy: boolean;
+  assign_on_branch_copy: boolean;
+  autolinks_enabled: boolean;
 };
 
 export type TLinkType = "closes" | "contributes" | "relates" | "synced";
@@ -116,6 +119,8 @@ export type TDevelopmentResponse = {
   can_edit: boolean;
   links: TDevelopmentLink[];
   sync_targets: { mapping_id: string; repository: string }[];
+  branch_name: string | null;
+  repositories: { id: string; full_name: string; default_branch: string }[];
 };
 
 export type TAutomationRule = {

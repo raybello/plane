@@ -17,8 +17,13 @@ DEFAULTS: Dict[str, Any] = {
     "linkback_enabled": True,
     # Assign the PR author to an unassigned work item when a PR links it.
     "auto_assign_author": True,
-    # Template for "Copy git branch name".
+    # Template for "Copy git branch name": {username} {identifier} {IDENTIFIER} {project} {number} {title}.
     "branch_name_format": "{username}/{identifier}-{title}",
+    # When someone copies a branch name: move the item to started / assign them if unassigned.
+    "start_on_branch_copy": False,
+    "assign_on_branch_copy": False,
+    # Keep GitHub autolinks (KEY-123 -> Plane) on connected repos. Needs repository administration permission.
+    "autolinks_enabled": False,
 }
 
 CHOICES = {"magic_word_mode": {"linear", "plane"}}

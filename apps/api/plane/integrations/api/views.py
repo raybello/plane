@@ -238,6 +238,7 @@ class GitHubAppManifestEndpoint(SessionAPIView):
             name,
             public=bool(request.data.get("public", True)),
             allow_autolinks=bool(request.data.get("allow_autolinks", False)),
+            allow_branches=bool(request.data.get("allow_branches", False)),
         )
         state = issue_state("manifest", user_id=str(request.user.id), host=host)
         return Response(
