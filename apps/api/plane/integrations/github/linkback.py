@@ -11,6 +11,7 @@ body is fenced with HTML comment markers so the reference parser ignores it.
 import hashlib
 import logging
 
+from plane.integrations.constants import EntityKind
 from plane.integrations.github.client import GitHubClient
 from plane.integrations.github.errors import GitHubNotFound
 from plane.integrations.linking.service import active_links
@@ -53,7 +54,8 @@ def render_linkback(entity: ExternalEntity) -> str:
 
 def sync_linkback(entity: ExternalEntity, client: GitHubClient) -> None:
     """Create or update the linkback comment. Only touches GitHub when the text changed."""
-    if entity.repository is None or not entity.number:
+    is_commit = entity.kind == EntityKind.COMMIT
+    if entity.repository is None or (not entity.number and not is_commit):
         return
     settings = get_settings(entity.workspace_id)
     comment_id = entity.data.get("linkback_comment_id")
@@ -68,15 +70,20 @@ def sync_linkback(entity: ExternalEntity, client: GitHubClient) -> None:
         return
 
     repo = entity.repository.full_name
-    created = None
+    # PRs and issues share the issue-comments API; commits have their own.
+    edit_path = f"/repos/{repo}/comments/{{}}" if is_commit else f"/repos/{repo}/issues/comments/{{}}"
+    create_path = (
+        f"/repos/{repo}/commits/{entity.external_id}/comments"
+        if is_commit
+        else f"/repos/{repo}/issues/{entity.number}/comments"
+    )
     if comment_id:
         try:
-            client.patch(f"/repos/{repo}/issues/comments/{comment_id}", json={"body": body})
+            client.patch(edit_path.format(comment_id), json={"body": body})
         except GitHubNotFound:
             comment_id = None  # deleted on GitHub: post a new one
     if not comment_id:
-        created = client.post(f"/repos/{repo}/issues/{entity.number}/comments", json={"body": body})
-        comment_id = created["id"]
+        comment_id = client.post(create_path, json={"body": body})["id"]
 
     ExternalEntity.objects.filter(pk=entity.pk).update(
         data={**entity.data, "linkback_comment_id": comment_id, "linkback_hash": digest}

@@ -248,3 +248,37 @@ def apply_event(entity: ExternalEntity, event: str, actor, links: Optional[Itera
             )
             moved.append((f"{project.identifier}-{issue.sequence_id}", target.name))
     return moved
+
+
+def apply_commit_event(entity: ExternalEntity, *, on_default_branch: bool, actor, links=None):
+    """Commit linking: pushed -> the project's "opened" rule (started by default); reaching the
+    default branch -> its "merged" rule (completed by default). Commits never move an item backwards,
+    and only closing links complete an item."""
+    if entity.kind != EntityKind.COMMIT:
+        return []
+    branch = entity.data.get("branch", "")
+    if links is None:
+        links = WorkItemExternalLink.objects.filter(entity=entity, is_skipped=False)
+    moved = []
+    for link in links:
+        if link.link_type not in (LinkType.CLOSES, LinkType.CONTRIBUTES):
+            continue
+        # Contributing commits only move work forward, even once they land on the default branch.
+        event = PREvent.MERGED if on_default_branch and link.link_type == LinkType.CLOSES else PREvent.OPENED
+        issue = Issue.issue_objects.filter(pk=link.issue_id).select_related("project", "state").first()
+        if issue is None or not project_config(issue.project)["enabled"]:
+            continue
+        target = resolve_rule(issue.project, event, entity.repository_id, branch).state
+        if target is None or target.project_id != issue.project_id or is_backwards(issue.state, target):
+            continue
+        if set_state(issue, target, actor):
+            where = "landed on the default branch" if event == PREvent.MERGED else "pushed"
+            record_integration_activity(
+                issue,
+                verb="automated",
+                comment=f"commit {entity.external_id[:7]} {where} → {target.name}",
+                actor=actor,
+                new_value=entity.url,
+            )
+            moved.append((f"{issue.project.identifier}-{issue.sequence_id}", target.name))
+    return moved
