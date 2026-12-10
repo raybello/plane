@@ -188,6 +188,30 @@ export function GitHubLinkingPreferences({ workspaceSlug, isAdmin }: { workspace
             />
           </div>
         </Row>
+        <Row
+          title="Inbox notifications"
+          description="Notify mapped Plane users about review requests, approvals, change requests, failing checks and merged pull requests on linked work items."
+        >
+          <input
+            type="checkbox"
+            aria-label="Inbox notifications"
+            checked={data.pr_notifications}
+            disabled={!isAdmin}
+            onChange={(event) => void update({ pr_notifications: event.target.checked })}
+          />
+        </Row>
+        <Row
+          title="Outgoing webhook events"
+          description="Send work_item.pr_linked, work_item.pr_unlinked and work_item.pr_state_changed events to workspace webhooks subscribed to work item events."
+        >
+          <input
+            type="checkbox"
+            aria-label="Outgoing webhook events"
+            checked={data.pr_webhook_events}
+            disabled={!isAdmin}
+            onChange={(event) => void update({ pr_webhook_events: event.target.checked })}
+          />
+        </Row>
       </div>
     </section>
   );

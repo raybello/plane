@@ -72,6 +72,8 @@ export type TGitHubSettings = {
   autolinks_enabled: boolean;
   close_prs_on_cancel: boolean;
   externally_merged_label: string;
+  pr_notifications: boolean;
+  pr_webhook_events: boolean;
 };
 
 export type TLinkType = "closes" | "contributes" | "relates" | "synced";
@@ -237,4 +239,78 @@ export type TWorkspaceResetResult = {
   links: number;
   sync_records: number;
   entities: number;
+};
+
+export type TLinkedWorkItemSummary = {
+  id: string;
+  project_id: string;
+  identifier: string;
+  name: string;
+  link_type: TLinkType;
+  state_name: string;
+  state_group: string;
+  state_color: string;
+};
+
+export type TPullRequestListItem = {
+  id: string;
+  number: number | null;
+  title: string;
+  url: string;
+  state: "open" | "draft" | "merged" | "closed" | string;
+  repository: string | null;
+  author_login: string;
+  author_avatar_url: string;
+  head_ref: string;
+  base_ref: string;
+  created_at: string | null;
+  merged_at: string | null;
+  updated_at: string | null;
+  additions?: number | null;
+  deletions?: number | null;
+  requested_reviewers: string[];
+  requested_teams: string[];
+  reviews: Record<string, { state: TReviewState; avatar_url?: string }>;
+  review_summary: {
+    approved: number;
+    changes_requested: number;
+    commented: number;
+    pending: number;
+  };
+  checks: {
+    state: TCheckState;
+    total: number;
+    failed: number;
+    pending: number;
+  } | null;
+  work_items: TLinkedWorkItemSummary[];
+};
+
+export type TWorkspaceReviewsResponse = {
+  enabled: boolean;
+  logins?: string[];
+  awaiting_review?: TPullRequestListItem[];
+  my_open?: TPullRequestListItem[];
+  recently_merged?: TPullRequestListItem[];
+};
+
+export type TProjectPullRequestsParams = {
+  state?: string[];
+  author?: string;
+  repository?: string;
+  failing?: boolean;
+  linked?: "linked" | "unlinked";
+  q?: string;
+  limit?: number;
+  offset?: number;
+};
+
+export type TProjectPullRequestsResponse = {
+  enabled: boolean;
+  total?: number;
+  limit?: number;
+  offset?: number;
+  repositories?: { id: string; full_name: string }[];
+  authors?: string[];
+  results?: TPullRequestListItem[];
 };

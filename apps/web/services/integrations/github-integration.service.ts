@@ -19,10 +19,13 @@ import type {
   TIssueSyncMapping,
   TIssueSyncOptions,
   TProjectAutomation,
+  TProjectPullRequestsParams,
+  TProjectPullRequestsResponse,
   TPullRequestBadges,
   TSyncError,
   TWorkspaceGitHub,
   TWorkspaceResetResult,
+  TWorkspaceReviewsResponse,
 } from "@/components/integrations/github/types";
 import { APIService } from "@/services/api.service";
 
@@ -123,6 +126,29 @@ export class GitHubIntegrationService extends APIService {
 
   getPullRequestBadges(workspaceSlug: string, projectId: string): Promise<TPullRequestBadges> {
     return unwrap(this.get(`/api/integrations/workspaces/${workspaceSlug}/projects/${projectId}/github/badges/`));
+  }
+
+  getReviews(workspaceSlug: string): Promise<TWorkspaceReviewsResponse> {
+    return unwrap(this.get(`/api/integrations/workspaces/${workspaceSlug}/github/reviews/`));
+  }
+
+  getProjectPullRequests(
+    workspaceSlug: string,
+    projectId: string,
+    params?: TProjectPullRequestsParams
+  ): Promise<TProjectPullRequestsResponse> {
+    const query = new URLSearchParams();
+    if (params?.state?.length) query.set("state", params.state.join(","));
+    if (params?.author) query.set("author", params.author);
+    if (params?.repository) query.set("repository", params.repository);
+    if (params?.failing) query.set("failing", "1");
+    if (params?.linked) query.set("linked", params.linked);
+    if (params?.q?.trim()) query.set("q", params.q.trim());
+    if (typeof params?.limit === "number") query.set("limit", String(params.limit));
+    if (typeof params?.offset === "number" && params.offset > 0) query.set("offset", String(params.offset));
+    const qs = query.toString();
+    const path = `/api/integrations/workspaces/${workspaceSlug}/projects/${projectId}/github/pull-requests/`;
+    return unwrap(this.get(qs ? `${path}?${qs}` : path));
   }
 
   getIssueSync(workspaceSlug: string): Promise<TIssueSyncOptions> {
