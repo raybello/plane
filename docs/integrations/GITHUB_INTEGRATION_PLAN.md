@@ -186,13 +186,13 @@ PR-0 fork+CI ─► PR-1 framework ─► PR-2 app+install+accounts ─► PR-3 
 ### PR-0: Fork and repo setup (sequential, no product code)
 - Fork `makeplane/plane` to `raybello/plane`: rename the current `origin` remote to `upstream`, then run `gh repo fork makeplane/plane --remote --remote-name origin` so `origin` points at the fork.
 - Create `main` from `preview` as the fork's default branch. Protect it: PRs required, CI required.
-- Commit the local-ops files that were untracked (`docker-compose.override.yml`, `.local-caddy/`, `.local-plane-mcp/`) **in place**. Docker Compose loads `docker-compose.override.yml` automatically from the repo root, so moving it would change how the running stack starts. Secrets stay out: `.env` is ignored, and the cloudflared config and credentials stay in `~/.cloudflared`.
+- Keep the local deployment files (`docker-compose.override.yml`, `.local-caddy/`, `.local-plane-mcp/`) **out of the repo**: they name the public domains, the LAN address and the Cloudflare tunnel. They stay at the repo root on disk (Docker Compose loads the override from there) and are listed in `.git/info/exclude`, so git never picks them up. A copy is kept in `~/.plane-local-backup/`. `.env` and `~/.cloudflared` are untracked as well.
 - Add `.github/workflows/upstream-sync.yml`: a weekly job (also runnable by hand) that opens or refreshes one PR merging `upstream/preview` into `main`.
 - Add `"main"` to the `pull_request.branches` of the lint/build (api, web), migration and copyright checks, so they run on fork PRs. Upstream workflows that need makeplane secrets (`build-branch.yml`, `feature-deployment.yml`) run only when started by hand, so they're left unchanged.
 - Deployment is unchanged: the stack keeps building from this checkout (`docker compose build && up -d`). Building images on GHCR is deferred until a phase needs it.
 - Create the private sandbox repo `raybello/plane-integration-sandbox` with a `main` branch, used by every acceptance test.
 - Commit this plan.
-- **Acceptance:** fork exists with `main` as its default branch, CI runs on PRs to `main`, the sync workflow runs, and `<your-plane-url>`, the LAN address and `<your-mcp-url>` behave exactly as before.
+- **Acceptance:** fork exists with `main` as its default branch, CI runs on PRs to `main`, the sync workflow runs, no host names, IPs or tunnel IDs are in the repo, and the public Plane URL, the LAN address and the MCP URL behave exactly as before.
 
 ### Deployment safety (applies to every phase)
 - Before and after each deploy, run the smoke checks: site and `/api/instances/` return 200, the MCP endpoint answers (401 without a key, tools listed with one), the LAN address returns 200, and the existing workspaces, projects and work items are readable through the API.
