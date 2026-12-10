@@ -20,6 +20,7 @@ from plane.integrations.constants import EntityKind, Provider
 from plane.integrations.events.registry import EventContext, on
 from plane.integrations.github.client import GitHubClient
 from plane.integrations.github.errors import GitHubError
+from plane.integrations.github.hosts import commit_url_for
 from plane.integrations.github.linkback import sync_linkback
 from plane.integrations.github.pull_requests import repository_for
 from plane.integrations.linking.service import parser_for, reconcile_links
@@ -50,7 +51,13 @@ def upsert_commit(repository, commit: Dict[str, Any], branch: str, on_default_br
     fields = {
         "workspace_id": repository.workspace_id,
         "title": message.split("\n", 1)[0][:500],
-        "url": commit.get("url") or "",
+        "url": commit.get("url")
+        or commit_url_for(
+            repository.installation.host,
+            repository.full_name,
+            sha,
+            web_base_url=repository.installation.resolved_web_base_url,
+        ),
         "state": "default" if data.get("on_default_branch") else "pushed",
         "author_login": author.get("username", ""),
         "external_updated_at": parse_datetime(commit["timestamp"]) if commit.get("timestamp") else None,
@@ -113,7 +120,7 @@ def handle_push(ctx: EventContext):
         linked += len(changes.created)
         moved += len(apply_commit_event(entity, on_default_branch=on_default, actor=installation.bot_user))
         if changes.created:
-            client = client or GitHubClient.for_installation(installation.external_installation_id)
+            client = client or GitHubClient.for_installation(installation)
             try:
                 sync_linkback(entity, client)
             except GitHubError:

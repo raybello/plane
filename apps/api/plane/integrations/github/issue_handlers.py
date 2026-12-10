@@ -19,7 +19,7 @@ logger = logging.getLogger("plane.integrations")
 
 
 def _client(ctx: EventContext) -> GitHubClient:
-    return GitHubClient.for_installation(ctx.installation.external_installation_id)
+    return GitHubClient.for_installation(ctx.installation)
 
 
 @on(Provider.GITHUB, "issues")

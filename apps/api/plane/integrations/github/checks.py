@@ -101,7 +101,7 @@ def _refresh_for_sha(ctx: EventContext, sha: str) -> int:
     ).exclude(state__in=["merged", "closed"])
     if not entities:
         return 0
-    client = GitHubClient.for_installation(ctx.installation.external_installation_id)
+    client = GitHubClient.for_installation(ctx.installation)
     refreshed = 0
     for entity in entities:
         try:

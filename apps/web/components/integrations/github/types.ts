@@ -32,9 +32,16 @@ export type TInstallationResync = {
   error?: string;
 };
 
+export type TGitHubEdition = "github_com" | "ghe_cloud" | "ghes";
+
 export type TGitHubInstallation = {
   id: string;
+  provider?: "github" | "github_enterprise";
   host: string;
+  edition?: TGitHubEdition;
+  edition_label?: string;
+  web_base_url?: string;
+  api_base_url?: string;
   external_installation_id: number;
   account_login: string;
   account_type: string;
@@ -49,7 +56,18 @@ export type TGitHubInstallation = {
 };
 
 export type TWorkspaceGitHub = {
-  app: { configured: boolean; enabled: boolean; slug: string; host: string; html_url: string };
+  app: {
+    configured: boolean;
+    enabled: boolean;
+    slug: string;
+    host: string;
+    provider?: "github" | "github_enterprise";
+    edition?: TGitHubEdition;
+    edition_label?: string;
+    web_base_url?: string;
+    api_base_url?: string;
+    html_url: string;
+  };
   installations: TGitHubInstallation[];
   account: TGitHubAccount | null;
   is_admin: boolean;

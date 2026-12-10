@@ -92,13 +92,19 @@ function ConfiguredApp({ status, onChange }: { status: TGitHubAppStatus; onChang
       </div>
 
       <div>
-        <div className="pb-2 text-h6-medium text-primary">GitHub App</div>
+        <div className="flex flex-wrap items-center gap-2 pb-2">
+          <div className="text-h6-medium text-primary">GitHub App</div>
+          <span className="rounded-full border border-subtle bg-layer-2 px-2.5 py-0.5 text-body-xs-medium text-secondary">
+            {status.edition_label || "GitHub.com"}
+          </span>
+        </div>
         <div className="rounded-lg border border-subtle px-4">
           <StatusRow label="Name (slug)" value={status.slug} />
           <StatusRow label="App ID" value={status.app_id} />
           <StatusRow label="Client ID" value={status.client_id} />
           <StatusRow label="Owner" value={status.owner} />
           <StatusRow label="GitHub host" value={status.host} />
+          <StatusRow label="API base URL" value={status.api_base_url || ""} />
           <StatusRow
             label="Secrets"
             value={[

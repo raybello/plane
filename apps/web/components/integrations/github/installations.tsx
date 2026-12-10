@@ -94,7 +94,16 @@ function InstallationCard(props: {
             <div className="size-9 shrink-0 rounded-md bg-layer-3" />
           )}
           <div className="min-w-0">
-            <div className="truncate text-body-sm-medium text-primary">{installation.account_login}</div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="truncate text-body-sm-medium text-primary">{installation.account_login}</span>
+              <span className="rounded-full border border-subtle bg-layer-2 px-2 py-0.5 text-body-xs-medium text-secondary">
+                {installation.edition_label ||
+                  (installation.host === "github.com" ? "GitHub.com" : "GitHub Enterprise")}
+              </span>
+              {installation.host !== "github.com" && (
+                <span className="truncate text-body-xs-regular text-tertiary">{installation.host}</span>
+              )}
+            </div>
             <div className="text-body-xs-regular text-tertiary">
               {installation.account_type} ·{" "}
               {installation.repository_selection === "all" ? "All repositories" : "Selected repositories"}

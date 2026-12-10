@@ -48,7 +48,7 @@ def close_pull_requests_for(issue, reason: str) -> list:
         entity = link.entity
         if entity.repository is None or _still_needed(entity, issue):
             continue
-        client = GitHubClient.for_installation(entity.repository.installation.external_installation_id)
+        client = GitHubClient.for_installation(entity.repository.installation)
         repo = entity.repository.full_name
         try:
             client.post(

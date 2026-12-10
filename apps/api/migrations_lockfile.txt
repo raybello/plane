@@ -6,6 +6,6 @@
 
 db: 0125_reset_project_deploy_board_identity
 
-integrations: 0004_automation_rules
+integrations: 0005_integration_provider
 
 license: 0006_instance_is_current_version_deprecated

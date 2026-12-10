@@ -113,7 +113,27 @@ class GitHubClient:
         return cls(**kwargs)
 
     @classmethod
-    def for_installation(cls, installation_id: int, **kwargs) -> "GitHubClient":
+    def for_installation(
+        cls,
+        installation,
+        *,
+        host: Optional[str] = None,
+        api_base_url: Optional[str] = None,
+        **kwargs,
+    ) -> "GitHubClient":
+        """Build a client for an IntegrationInstallation instance or raw installation_id."""
+        if hasattr(installation, "external_installation_id"):
+            installation_id = installation.external_installation_id
+            host = host or installation.host
+            api_base_url = api_base_url or installation.resolved_api_base_url
+            web_base_url = installation.resolved_web_base_url
+        else:
+            installation_id = installation
+            web_base_url = None
+        if "credentials" not in kwargs and (host or api_base_url or web_base_url):
+            kwargs["credentials"] = get_github_app_credentials(
+                host=host, api_base_url=api_base_url, web_base_url=web_base_url
+            )
         return cls(installation_id=installation_id, **kwargs)
 
     @classmethod

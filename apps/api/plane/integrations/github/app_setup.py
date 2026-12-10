@@ -15,8 +15,15 @@ from typing import Any, Dict, Optional
 import requests
 from django.conf import settings
 
-from plane.integrations.conf import GITHUB_DOT_COM, api_base_url_for
+from plane.integrations.conf import ensure_provider
 from plane.integrations.github.client import raise_for_response
+from plane.integrations.github.hosts import (
+    api_base_url_for,
+    install_url_for,
+    manifest_post_url_for,
+    parse_github_host,
+    web_base_url_for,  # noqa: F401 - re-exported for callers
+)
 from plane.license.models import InstanceConfiguration
 from plane.license.utils.encryption import encrypt_data
 
@@ -31,6 +38,7 @@ CREDENTIAL_KEYS = {
     "GITHUB_APP_PRIVATE_KEY": True,
     "GITHUB_APP_WEBHOOK_SECRET": True,
     "GITHUB_APP_HOST": False,
+    "GITHUB_APP_API_BASE_URL": False,
     "GITHUB_APP_HTML_URL": False,
     "GITHUB_APP_OWNER": False,
 }
@@ -71,11 +79,6 @@ APP_EVENTS = [
     "merge_group",
     "repository",
 ]
-
-
-def web_base_url_for(host: str) -> str:
-    host = (host or GITHUB_DOT_COM).strip().lower()
-    return f"https://{host}"
 
 
 def plane_base_url() -> str:
@@ -126,15 +129,12 @@ def build_manifest(
 
 
 def manifest_post_url(host: str, organization: Optional[str], state: str) -> str:
-    base = web_base_url_for(host)
-    if organization:
-        return f"{base}/organizations/{organization}/settings/apps/new?state={state}"
-    return f"{base}/settings/apps/new?state={state}"
+    return manifest_post_url_for(host, organization, state)
 
 
-def exchange_manifest_code(host: str, code: str) -> Dict[str, Any]:
+def exchange_manifest_code(host: str, code: str, *, api_base_url: Optional[str] = None) -> Dict[str, Any]:
     response = requests.post(
-        f"{api_base_url_for(host)}/app-manifests/{code}/conversions",
+        f"{api_base_url_for(host, api_base_url)}/app-manifests/{code}/conversions",
         headers={"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"},
         timeout=20,
     )
@@ -155,7 +155,9 @@ def save_configuration(values: Dict[str, Optional[str]]) -> None:
         )
 
 
-def save_app_from_conversion(host: str, data: Dict[str, Any]) -> None:
+def save_app_from_conversion(host: str, data: Dict[str, Any], *, api_base_url: Optional[str] = None) -> None:
+    info = parse_github_host(host, api_base_url)
+    explicit_api = (api_base_url or "").strip().rstrip("/")
     save_configuration(
         {
             "GITHUB_APP_ID": str(data["id"]),
@@ -164,11 +166,13 @@ def save_app_from_conversion(host: str, data: Dict[str, Any]) -> None:
             "GITHUB_APP_CLIENT_SECRET": data.get("client_secret", ""),
             "GITHUB_APP_PRIVATE_KEY": data.get("pem", ""),
             "GITHUB_APP_WEBHOOK_SECRET": data.get("webhook_secret", ""),
-            "GITHUB_APP_HOST": host,
+            "GITHUB_APP_HOST": info.host,
+            "GITHUB_APP_API_BASE_URL": explicit_api,
             "GITHUB_APP_HTML_URL": data.get("html_url", ""),
             "GITHUB_APP_OWNER": (data.get("owner") or {}).get("login", ""),
         }
     )
+    ensure_provider(info.host, explicit_api or None)
 
 
 def clear_app() -> None:
@@ -187,8 +191,5 @@ def stored_value(key: str) -> str:
     return (row.value or "") if row and not row.is_encrypted else ""
 
 
-def install_url(host: str, slug: str, state: str) -> str:
-    base = web_base_url_for(host)
-    if host == GITHUB_DOT_COM or host.endswith(".ghe.com"):
-        return f"{base}/apps/{slug}/installations/new?state={state}"
-    return f"{base}/github-apps/{slug}/installations/new?state={state}"
+def install_url(host: str, slug: str, state: str, *, web_base_url: Optional[str] = None) -> str:
+    return install_url_for(host, slug, state, web_base_url=web_base_url)

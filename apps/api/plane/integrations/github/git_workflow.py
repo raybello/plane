@@ -132,7 +132,7 @@ def autolink_template(workspace_slug: str, identifier: str) -> str:
 
 def sync_autolinks(installation: IntegrationInstallation, client: Optional[GitHubClient] = None) -> Dict[str, int]:
     """Make every connected repo autolink each project key (KEY-123) to Plane, and drop our stale ones."""
-    client = client or GitHubClient.for_installation(installation.external_installation_id)
+    client = client or GitHubClient.for_installation(installation)
     workspace = installation.workspace
     identifiers = set(
         Project.objects.filter(workspace=workspace, archived_at__isnull=True).values_list("identifier", flat=True)

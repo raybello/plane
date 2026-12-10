@@ -19,7 +19,8 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from plane.integrations.conf import get_github_app_credentials, is_github_integration_enabled
-from plane.integrations.constants import GITHUB_DOT_COM, Provider
+from plane.integrations.constants import GITHUB_DOT_COM
+from plane.integrations.github.hosts import normalize_host, provider_for_host
 from plane.integrations.github.signature import verify_signature
 from plane.integrations.models import WebhookDelivery
 from plane.integrations.operations import schedule_prune
@@ -75,8 +76,12 @@ def github_webhook(request: HttpRequest) -> JsonResponse:
     if not isinstance(payload, dict):
         return _error(400, "Invalid JSON payload")
 
-    host = (request.headers.get("X-GitHub-Enterprise-Host") or credentials.host or GITHUB_DOT_COM).lower()
-    provider = Provider.GITHUB if host == GITHUB_DOT_COM else Provider.GITHUB_ENTERPRISE
+    raw_host = request.headers.get("X-GitHub-Enterprise-Host") or credentials.host or GITHUB_DOT_COM
+    try:
+        host = normalize_host(raw_host, allow_http=True)
+    except ValueError:
+        host = raw_host.strip().lower() or GITHUB_DOT_COM
+    provider = provider_for_host(host)
     installation_id = (payload.get("installation") or {}).get("id")
 
     try:

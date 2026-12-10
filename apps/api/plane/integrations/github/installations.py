@@ -12,9 +12,11 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
 from plane.integrations.bot import get_or_create_github_bot
+from plane.integrations.conf import ensure_provider
 from plane.integrations.constants import Provider, RepositorySelection
 from plane.integrations.events.registry import EventContext, on
 from plane.integrations.github.client import GitHubClient
+from plane.integrations.github.hosts import normalize_host, provider_for_host, repo_url_for
 from plane.integrations.models import (
     ExternalEntity,
     IntegrationInstallation,
@@ -47,8 +49,12 @@ def link_installation(
     workspace, external_installation_id: int, user, *, host: str, client: Optional[GitHubClient] = None
 ):
     """Create or refresh the workspace's link to an installation (after the user's access was verified)."""
-    provider = Provider.GITHUB if host == "github.com" else Provider.GITHUB_ENTERPRISE
-    client = client or GitHubClient.for_installation(external_installation_id)
+    host = normalize_host(host, allow_http=True)
+    provider = provider_for_host(host)
+    provider_record = ensure_provider(host, allow_http=True)
+    client = client or GitHubClient.for_installation(
+        external_installation_id, host=host, api_base_url=provider_record.api_base_url
+    )
     data = client.get_installation()
     fields = _installation_fields(data)
 
@@ -77,6 +83,7 @@ def link_installation(
                 defaults={
                     **fields,
                     "workspace": workspace,
+                    "provider_record": provider_record,
                     "bot_user": bot,
                     "installed_by": existing.installed_by if existing else user,
                 },
@@ -98,7 +105,8 @@ def upsert_repository(installation: IntegrationInstallation, repo: Dict[str, Any
             "default_branch": repo.get("default_branch") or "",
             "is_private": bool(repo.get("private", True)),
             "is_archived": bool(repo.get("archived", False)),
-            "html_url": repo.get("html_url") or "",
+            "html_url": repo.get("html_url")
+            or repo_url_for(installation.host, repo["full_name"], web_base_url=installation.resolved_web_base_url),
             "removed_at": None,
         },
     )
@@ -107,7 +115,7 @@ def upsert_repository(installation: IntegrationInstallation, repo: Dict[str, Any
 
 def sync_repositories(installation: IntegrationInstallation, client: Optional[GitHubClient] = None) -> int:
     """Make the stored repo list match what the installation can access. Returns the number of repos."""
-    client = client or GitHubClient.for_installation(installation.external_installation_id)
+    client = client or GitHubClient.for_installation(installation)
     seen = set()
     for repo in client.list_installation_repositories():
         upsert_repository(installation, repo)
@@ -122,7 +130,7 @@ def disconnect_installation(installation: IntegrationInstallation, *, uninstall:
     """Remove the link (and everything tracked through it). Optionally uninstall the App on GitHub too."""
     if uninstall:
         try:
-            GitHubClient.for_installation(installation.external_installation_id).delete(
+            GitHubClient.for_installation(installation).delete(
                 f"/app/installations/{installation.external_installation_id}"
             )
         except Exception:  # noqa: BLE001 - the local link is removed even if GitHub is unreachable

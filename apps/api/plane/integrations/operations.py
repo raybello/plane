@@ -298,7 +298,11 @@ def rate_limit_for(installation: IntegrationInstallation, client=None) -> Dict[s
     if installation.suspended_at:
         return result
     try:
-        client = client or GitHubClient.for_installation(installation.external_installation_id)
+        client = client or GitHubClient.for_installation(
+            installation.external_installation_id,
+            host=installation.host,
+            api_base_url=installation.resolved_api_base_url,
+        )
         body = client.get("/rate_limit") or {}
     except GitHubError as exc:
         result["error"] = str(exc)[:300]
@@ -334,7 +338,11 @@ def resync_pull_requests(installation: IntegrationInstallation, client=None) -> 
     from plane.integrations.github.errors import GitHubError, GitHubNotFound
     from plane.integrations.github.pull_requests import link_pull_request, upsert_pull_request
 
-    client = client or GitHubClient.for_installation(installation.external_installation_id)
+    client = client or GitHubClient.for_installation(
+        installation.external_installation_id,
+        host=installation.host,
+        api_base_url=installation.resolved_api_base_url,
+    )
     stats = {"repositories": 0, "pull_requests": 0, "closed": 0, "errors": 0}
     repositories = IntegrationRepository.objects.filter(
         installation=installation, removed_at__isnull=True, is_archived=False

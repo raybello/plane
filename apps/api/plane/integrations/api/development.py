@@ -28,7 +28,7 @@ from plane.integrations.models import (
     WorkItemExternalLink,
 )
 from plane.integrations.constants import Provider
-from plane.integrations.github import app_setup
+from plane.integrations.github.hosts import branch_url_for, repo_url_for
 from plane.integrations.github.git_workflow import (
     branch_name,
     create_branch,
@@ -191,7 +191,7 @@ class IssueDevelopmentEndpoint(SessionAPIView):
             return Response(
                 {"error": "That repository isn't connected to this workspace."}, status=status.HTTP_400_BAD_REQUEST
             )
-        client = GitHubClient.for_installation(repository.installation.external_installation_id)
+        client = GitHubClient.for_installation(repository.installation)
         try:
             pr = client.get(f"/repos/{repository.full_name}/pulls/{match.group('number')}")
         except GitHubNotFound:
@@ -225,9 +225,7 @@ class IssueDevelopmentLinkEndpoint(SessionAPIView):
         entity = link.entity
         if entity.repository_id and entity.kind in (EntityKind.PULL_REQUEST, EntityKind.ISSUE):
             try:
-                sync_linkback(
-                    entity, GitHubClient.for_installation(entity.repository.installation.external_installation_id)
-                )
+                sync_linkback(entity, GitHubClient.for_installation(entity.repository.installation))
             except GitHubError:
                 pass
         return Response(status=status.HTTP_204_NO_CONTENT)
@@ -323,16 +321,24 @@ class IssueCreateBranchEndpoint(SessionAPIView):
         name = sanitize_ref(requested) if requested else branch_name(issue, request.user)
         account = IntegrationUserAccount.objects.filter(user=request.user, host=repository.installation.host).first()
         try:
-            client = (
-                user_client(account)
-                if account
-                else GitHubClient.for_installation(repository.installation.external_installation_id)
-            )
+            client = user_client(account) if account else GitHubClient.for_installation(repository.installation)
             create_branch(client, repository.full_name, name, base)
-            repo_url = repository.html_url or (
-                f"{app_setup.web_base_url_for(repository.installation.host)}/{repository.full_name}"
+            repo_url = repository.html_url or repo_url_for(
+                repository.installation.host,
+                repository.full_name,
+                web_base_url=repository.installation.resolved_web_base_url,
             )
-            result = {"branch": name, "branch_url": f"{repo_url}/tree/{name}"}
+            result = {
+                "branch": name,
+                "branch_url": f"{repo_url}/tree/{name}"
+                if repository.html_url
+                else branch_url_for(
+                    repository.installation.host,
+                    repository.full_name,
+                    name,
+                    web_base_url=repository.installation.resolved_web_base_url,
+                ),
+            }
             if request.data.get("draft_pr"):
                 key = f"{issue.project.identifier}-{issue.sequence_id}"
                 pr = create_draft_pull_request(

@@ -6,12 +6,20 @@
 
 import { API_BASE_URL } from "@plane/constants";
 
+export type TGitHubEdition = "github_com" | "ghe_cloud" | "ghes";
+
 export type TGitHubAppStatus = {
   configured: boolean;
   enabled: boolean;
   app_id: string;
   slug: string;
   host: string;
+  provider?: "github" | "github_enterprise";
+  edition?: TGitHubEdition;
+  edition_label?: string;
+  web_base_url?: string;
+  api_base_url?: string;
+  has_custom_api_base_url?: boolean;
   html_url: string;
   owner: string;
   client_id: string;
@@ -24,6 +32,7 @@ export type TGitHubAppStatus = {
 export type TManifestRequest = {
   name: string;
   host: string;
+  api_base_url?: string;
   organization?: string;
   public: boolean;
   allow_autolinks: boolean;
@@ -38,6 +47,7 @@ export type TManualCredentials = {
   private_key: string;
   webhook_secret: string;
   host: string;
+  api_base_url?: string;
 };
 
 const BASE = `${API_BASE_URL}/api/integrations/github/app/`;
