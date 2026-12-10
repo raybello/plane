@@ -122,7 +122,7 @@ class TestPullRequestLinking:
         assert (entity.number, entity.state, entity.data["head_ref"]) == (12, "open", "ray/sbx-1-login")
         assert linked_keys() == ["SBX-1:closes", "SBX-2:closes", "SBX-3:contributes"]
 
-        activity = IssueActivity.objects.filter(field="github", issue=setup["issues"][0]).get()
+        activity = IssueActivity.objects.filter(field="github", verb="linked", issue=setup["issues"][0]).get()
         assert activity.comment == "linked pull request #12 in acme/web (closes)"
         assert activity.actor == setup["installation"].bot_user
 
@@ -206,7 +206,9 @@ class TestLinkback:
         path, kwargs = github_client.post.call_args.args[0], github_client.post.call_args.kwargs
         assert path == "/repos/acme/web/issues/12/comments"
         body = kwargs["json"]["body"]
-        assert "[SBX-1](https://plane.example.test/test-workspace/browse/SBX-1/) Item 1 · Todo · closes" in body
+        assert (
+            "[SBX-1](https://plane.example.test/test-workspace/browse/SBX-1/) Item 1 · In Progress · closes" in body
+        )  # state after automation
         assert body.startswith("<!-- plane-linkback -->")
 
         # Same links: no GitHub call. New link: the existing comment is edited.

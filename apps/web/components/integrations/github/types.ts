@@ -103,3 +103,33 @@ export type TDevelopmentLink = {
 };
 
 export type TDevelopmentResponse = { enabled: boolean; can_edit: boolean; links: TDevelopmentLink[] };
+
+export type TAutomationRule = {
+  id?: string;
+  event: string;
+  repository_id: string | null;
+  base_branch_pattern: string;
+  is_regex: boolean;
+  target_state_id: string | null;
+  is_active?: boolean;
+};
+
+export type TProjectAutomation = {
+  enabled: boolean;
+  prevent_backwards: boolean;
+  rules: TAutomationRule[];
+  using_defaults: boolean;
+  defaults: Record<string, string | null>;
+  events: { value: string; label: string }[];
+  states: { id: string; name: string; group: string; color: string }[];
+  repositories: { id: string; full_name: string }[];
+};
+
+export type TAutomationSummary = {
+  id: string;
+  name: string;
+  identifier: string;
+  rule_count: number;
+  enabled: boolean;
+  prevent_backwards: boolean;
+};
