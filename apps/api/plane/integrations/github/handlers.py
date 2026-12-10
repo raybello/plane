@@ -26,6 +26,7 @@ from plane.integrations.github import (  # noqa: E402,F401
     pr_automation,
     previews,
 )
+from plane.integrations.github import automations  # noqa: E402,F401
 
 # Notifications and outgoing webhook events run last, once entities, links and checks are current.
 from plane.integrations.github import notifications  # noqa: E402,F401

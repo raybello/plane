@@ -6,7 +6,10 @@
 
 import { API_BASE_URL } from "@plane/constants";
 import type {
+  TAutomationExecutionsResponse,
   TAutomationRule,
+  TAutomationRuleAction,
+  TAutomationRuleCondition,
   TAutomationSummary,
   TDevelopmentLink,
   TDevelopmentResponse,
@@ -19,6 +22,8 @@ import type {
   TIssueSyncMapping,
   TIssueSyncOptions,
   TProjectAutomation,
+  TProjectAutomationRule,
+  TProjectAutomationRulesResponse,
   TProjectPullRequestsParams,
   TProjectPullRequestsResponse,
   TPullRequestBadges,
@@ -121,6 +126,65 @@ export class GitHubIntegrationService extends APIService {
   ): Promise<TProjectAutomation> {
     return unwrap(
       this.put(`/api/integrations/workspaces/${workspaceSlug}/projects/${projectId}/github/automation/`, data)
+    );
+  }
+
+  getProjectAutomationRules(workspaceSlug: string, projectId: string): Promise<TProjectAutomationRulesResponse> {
+    return unwrap(this.get(`/api/integrations/workspaces/${workspaceSlug}/projects/${projectId}/automations/`));
+  }
+
+  createProjectAutomationRule(
+    workspaceSlug: string,
+    projectId: string,
+    data: {
+      name: string;
+      enabled: boolean;
+      priority: number;
+      trigger_type: string;
+      conditions: TAutomationRuleCondition;
+      actions: TAutomationRuleAction[];
+    }
+  ): Promise<TProjectAutomationRule> {
+    return unwrap(this.post(`/api/integrations/workspaces/${workspaceSlug}/projects/${projectId}/automations/`, data));
+  }
+
+  updateProjectAutomationRule(
+    workspaceSlug: string,
+    projectId: string,
+    ruleId: string,
+    data: Partial<{
+      name: string;
+      enabled: boolean;
+      priority: number;
+      trigger_type: string;
+      conditions: TAutomationRuleCondition;
+      actions: TAutomationRuleAction[];
+    }>
+  ): Promise<TProjectAutomationRule> {
+    return unwrap(
+      this.patch(`/api/integrations/workspaces/${workspaceSlug}/projects/${projectId}/automations/${ruleId}/`, data)
+    );
+  }
+
+  deleteProjectAutomationRule(workspaceSlug: string, projectId: string, ruleId: string): Promise<void> {
+    return unwrap(
+      this.delete(`/api/integrations/workspaces/${workspaceSlug}/projects/${projectId}/automations/${ruleId}/`)
+    );
+  }
+
+  getProjectAutomationExecutions(
+    workspaceSlug: string,
+    projectId: string,
+    params?: { rule_id?: string; status?: string; limit?: number; offset?: number }
+  ): Promise<TAutomationExecutionsResponse> {
+    const query = new URLSearchParams();
+    if (params?.rule_id) query.set("rule_id", params.rule_id);
+    if (params?.status) query.set("status", params.status);
+    if (params?.limit) query.set("limit", String(params.limit));
+    if (params?.offset) query.set("offset", String(params.offset));
+    const suffix = query.toString() ? `?${query.toString()}` : "";
+    return unwrap(
+      this.get(`/api/integrations/workspaces/${workspaceSlug}/projects/${projectId}/automations/executions/${suffix}`)
     );
   }
 
