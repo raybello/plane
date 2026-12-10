@@ -64,4 +64,5 @@ class FakeRedis:
 def fake_redis(monkeypatch):
     fake = FakeRedis()
     monkeypatch.setattr("plane.integrations.github.client._redis", lambda: fake)
+    monkeypatch.setattr("plane.integrations.state._redis", lambda: fake)
     return fake

@@ -1,0 +1,74 @@
+/**
+ * Copyright (c) 2023-present Plane Software, Inc. and contributors
+ * SPDX-License-Identifier: AGPL-3.0-only
+ * See the LICENSE file for details.
+ */
+
+import { useEffect } from "react";
+import { useSearchParams } from "react-router";
+import useSWR from "swr";
+import { setToast } from "@plane/blocks/toast";
+// services
+import { githubIntegrationService } from "@/services/integrations/github-integration.service";
+// local
+import { GitHubInstallations } from "./installations";
+import { GitHubPersonalAccount } from "./personal-account";
+import { GitHubUserMappings } from "./user-mappings";
+
+const RESULT_MESSAGES: Record<string, string> = {
+  installed: "GitHub connected. Pull requests that mention work items will now link to them.",
+  updated: "GitHub installation updated.",
+  requested: "Install requested. A GitHub organization owner has to approve it.",
+  "account-connected": "Your GitHub account is connected.",
+};
+
+export function GitHubIntegrationRoot({ workspaceSlug }: { workspaceSlug: string }) {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { data, error, mutate } = useSWR(`GITHUB_INTEGRATION_${workspaceSlug}`, () =>
+    githubIntegrationService.getWorkspace(workspaceSlug)
+  );
+
+  // Results of the round trip through GitHub come back as query params.
+  useEffect(() => {
+    const result = searchParams.get("github");
+    const failure = searchParams.get("github_error");
+    if (!result && !failure) return;
+    if (result) setToast({ type: "success", title: "GitHub", message: RESULT_MESSAGES[result] ?? result });
+    if (failure) setToast({ type: "error", title: "GitHub", message: failure });
+    setSearchParams({}, { replace: true });
+  }, [searchParams, setSearchParams]);
+
+  if (error)
+    return <div className="text-body-sm-regular text-danger-primary">Couldn't load the GitHub integration.</div>;
+  if (!data) return <div className="h-40 animate-pulse rounded-lg bg-layer-1" />;
+
+  if (!data.app.configured || !data.app.enabled) {
+    return (
+      <div className="rounded-lg border border-subtle bg-layer-1 p-6">
+        <div className="text-h6-medium text-primary">GitHub isn't set up on this instance</div>
+        <p className="mt-1 text-body-sm-regular text-tertiary">
+          An instance admin needs to create the GitHub App in God Mode (Integrations → GitHub) and turn it on.
+        </p>
+      </div>
+    );
+  }
+
+  const refresh = () => void mutate();
+
+  return (
+    <div className="space-y-10">
+      <GitHubInstallations
+        workspaceSlug={workspaceSlug}
+        installations={data.installations}
+        isAdmin={data.is_admin}
+        onChange={refresh}
+      />
+      <GitHubPersonalAccount
+        account={data.account}
+        nextPath={`/${workspaceSlug}/settings/integrations/`}
+        onChange={refresh}
+      />
+      {data.is_admin && data.installations.length > 0 && <GitHubUserMappings workspaceSlug={workspaceSlug} />}
+    </div>
+  );
+}
