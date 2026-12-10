@@ -159,15 +159,15 @@ export function GitHubHookDeliveriesSection({ onRedelivered }: { onRedelivered: 
 
   return (
     <section className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
           <h4 className="text-h6-medium text-primary">GitHub webhook log</h4>
           <p className="text-body-sm-regular text-tertiary">
             GitHub's own delivery log for the App webhook. Use this to spot or redeliver events that never reached
             Plane.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <Button
             variant="secondary"
             size="sm"

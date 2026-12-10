@@ -4,11 +4,13 @@
  * See the LICENSE file for details.
  */
 
+import { useState } from "react";
 import Link from "next/link";
 import { GitMergeOutline, GitPullRequestOutline } from "@makeplane/propel/icons";
 import { Tooltip } from "@makeplane/propel/components/tooltip";
 import { calculateTimeAgo, cn } from "@plane/utils";
 // local
+import { PullRequestDiffViewer } from "./pr-diff-viewer";
 import type { TPullRequestListItem } from "./types";
 
 const STATE_STYLE: Record<string, { label: string; className: string }> = {
@@ -39,6 +41,7 @@ function PullRequestIcon({ state }: { state: string }) {
 }
 
 export function PullRequestListItem({ pr, workspaceSlug }: { pr: TPullRequestListItem; workspaceSlug: string }) {
+  const [showDiff, setShowDiff] = useState(false);
   const stateInfo = STATE_STYLE[pr.state] ?? { label: pr.state, className: "text-secondary" };
   const { approved, changes_requested: changesRequested, pending } = pr.review_summary;
 
@@ -134,7 +137,17 @@ export function PullRequestListItem({ pr, workspaceSlug }: { pr: TPullRequestLis
             </span>
           </Tooltip>
         )}
+        {pr.number !== null && (
+          <button
+            type="button"
+            onClick={() => setShowDiff(true)}
+            className="rounded-sm border border-subtle bg-surface-1 px-2 py-0.5 text-caption-sm-medium text-secondary hover:border-strong hover:text-primary"
+          >
+            Diff
+          </button>
+        )}
       </div>
+      {showDiff && <PullRequestDiffViewer workspaceSlug={workspaceSlug} pr={pr} onClose={() => setShowDiff(false)} />}
     </div>
   );
 }

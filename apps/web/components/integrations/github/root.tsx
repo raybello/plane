@@ -4,11 +4,12 @@
  * See the LICENSE file for details.
  */
 
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import Link from "next/link";
 import { useSearchParams } from "react-router";
 import useSWR from "swr";
 import { setToast } from "@plane/blocks/toast";
+import { cn } from "@plane/utils";
 // services
 import { githubIntegrationService } from "@/services/integrations/github-integration.service";
 // local
@@ -29,6 +30,8 @@ const RESULT_MESSAGES: Record<string, string> = {
   "account-connected": "Your GitHub account is connected.",
 };
 
+type TIntegrationTab = "overview" | "preferences" | "automations" | "issue-sync" | "people" | "operations";
+
 export function GitHubIntegrationRoot({ workspaceSlug }: { workspaceSlug: string }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const { data, error, mutate } = useSWR(`GITHUB_INTEGRATION_${workspaceSlug}`, () =>
@@ -42,8 +45,27 @@ export function GitHubIntegrationRoot({ workspaceSlug }: { workspaceSlug: string
     if (!result && !failure) return;
     if (result) setToast({ type: "success", title: "GitHub", message: RESULT_MESSAGES[result] ?? result });
     if (failure) setToast({ type: "error", title: "GitHub", message: failure });
-    setSearchParams({}, { replace: true });
+    const next = new URLSearchParams(searchParams);
+    next.delete("github");
+    next.delete("github_error");
+    setSearchParams(next, { replace: true });
   }, [searchParams, setSearchParams]);
+
+  const tabs = useMemo(() => {
+    const hasInstallations = (data?.installations.length ?? 0) > 0;
+    const isAdmin = Boolean(data?.is_admin);
+    const items: { id: TIntegrationTab; label: string }[] = [{ id: "overview", label: "Overview" }];
+    if (hasInstallations) {
+      items.push({ id: "preferences", label: "Preferences" });
+      items.push({ id: "automations", label: "Automations" });
+      if (isAdmin) {
+        items.push({ id: "issue-sync", label: "Issue sync" });
+        items.push({ id: "people", label: "People" });
+        items.push({ id: "operations", label: "Operations" });
+      }
+    }
+    return items;
+  }, [data?.installations.length, data?.is_admin]);
 
   if (error)
     return <div className="text-body-sm-regular text-danger-primary">Couldn't load the GitHub integration.</div>;
@@ -62,9 +84,19 @@ export function GitHubIntegrationRoot({ workspaceSlug }: { workspaceSlug: string
 
   const refresh = () => void mutate();
   const editionLabel = data.app.edition_label || "GitHub.com";
+  const requestedTab = searchParams.get("tab") as TIntegrationTab | null;
+  const activeTab: TIntegrationTab =
+    requestedTab && tabs.some((tab) => tab.id === requestedTab) ? requestedTab : "overview";
+
+  const selectTab = (tabId: TIntegrationTab) => {
+    const next = new URLSearchParams(searchParams);
+    if (tabId === "overview") next.delete("tab");
+    else next.set("tab", tabId);
+    setSearchParams(next, { replace: true });
+  };
 
   return (
-    <div className="space-y-10">
+    <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-subtle bg-layer-1 px-4 py-3">
         <div className="flex flex-wrap items-center gap-2">
           <span className="rounded-full border border-subtle bg-layer-2 px-2.5 py-0.5 text-body-xs-medium text-secondary">
@@ -72,56 +104,96 @@ export function GitHubIntegrationRoot({ workspaceSlug }: { workspaceSlug: string
           </span>
           <span className="text-body-sm-medium text-primary">{data.app.host}</span>
         </div>
-        {data.app.html_url && (
-          <a
-            href={data.app.html_url}
-            target="_blank"
-            rel="noreferrer"
-            className="text-body-xs-medium text-accent-primary hover:underline"
-          >
-            {data.app.slug || "Open GitHub App"}
-          </a>
+        <div className="flex flex-wrap items-center gap-3">
+          {data.installations.length > 0 && (
+            <Link
+              href={`/${workspaceSlug}/reviews`}
+              className="rounded-md border border-subtle bg-surface-1 px-3 py-1 text-body-xs-medium text-primary hover:bg-layer-2"
+            >
+              Open Reviews
+            </Link>
+          )}
+          {data.app.html_url && (
+            <a
+              href={data.app.html_url}
+              target="_blank"
+              rel="noreferrer"
+              className="text-body-xs-medium text-accent-primary hover:underline"
+            >
+              {data.app.slug || "Open GitHub App"}
+            </a>
+          )}
+        </div>
+      </div>
+
+      {tabs.length > 1 && (
+        <nav
+          aria-label="GitHub integration sections"
+          className="flex flex-wrap items-center gap-1 border-b border-subtle"
+        >
+          {tabs.map((tab) => {
+            const active = tab.id === activeTab;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => selectTab(tab.id)}
+                className={cn(
+                  "-mb-px border-b-2 px-3 py-2 text-body-sm-medium transition-colors",
+                  active ? "border-accent-strong text-primary" : "border-transparent text-tertiary hover:text-primary"
+                )}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </nav>
+      )}
+
+      <div className="space-y-10 pt-2">
+        {activeTab === "overview" && (
+          <>
+            <GitHubInstallations
+              workspaceSlug={workspaceSlug}
+              installations={data.installations}
+              isAdmin={data.is_admin}
+              onChange={refresh}
+            />
+            <GitHubPersonalAccount
+              account={data.account}
+              nextPath={`/${workspaceSlug}/settings/integrations/`}
+              onChange={refresh}
+            />
+            {data.installations.length > 0 && <GitHubAutoLinkSuggestions workspaceSlug={workspaceSlug} />}
+          </>
+        )}
+
+        {activeTab === "preferences" && data.installations.length > 0 && (
+          <GitHubLinkingPreferences workspaceSlug={workspaceSlug} isAdmin={data.is_admin} />
+        )}
+
+        {activeTab === "automations" && data.installations.length > 0 && (
+          <>
+            <GitHubPullRequestAutomation workspaceSlug={workspaceSlug} />
+            <GitHubAutomationRules workspaceSlug={workspaceSlug} />
+          </>
+        )}
+
+        {activeTab === "issue-sync" && data.is_admin && data.installations.length > 0 && (
+          <GitHubIssueSync workspaceSlug={workspaceSlug} />
+        )}
+
+        {activeTab === "people" && data.is_admin && data.installations.length > 0 && (
+          <GitHubUserMappings workspaceSlug={workspaceSlug} />
+        )}
+
+        {activeTab === "operations" && data.is_admin && data.installations.length > 0 && (
+          <>
+            <GitHubSyncErrors workspaceSlug={workspaceSlug} />
+            <GitHubWorkspaceReset workspaceSlug={workspaceSlug} onReset={refresh} />
+          </>
         )}
       </div>
-      {data.installations.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-subtle bg-layer-1 px-4 py-3">
-          <div>
-            <div className="text-body-sm-medium text-primary">Pull request reviews</div>
-            <div className="text-body-xs-regular text-tertiary">
-              See pull requests waiting for your review, your open PRs and recently merged work.
-            </div>
-          </div>
-          <Link
-            href={`/${workspaceSlug}/reviews`}
-            className="rounded-md border border-subtle bg-surface-1 px-3 py-1.5 text-body-xs-medium text-primary hover:bg-layer-2"
-          >
-            Open Reviews
-          </Link>
-        </div>
-      )}
-      <GitHubInstallations
-        workspaceSlug={workspaceSlug}
-        installations={data.installations}
-        isAdmin={data.is_admin}
-        onChange={refresh}
-      />
-      <GitHubPersonalAccount
-        account={data.account}
-        nextPath={`/${workspaceSlug}/settings/integrations/`}
-        onChange={refresh}
-      />
-      {data.installations.length > 0 && (
-        <GitHubLinkingPreferences workspaceSlug={workspaceSlug} isAdmin={data.is_admin} />
-      )}
-      {data.installations.length > 0 && <GitHubAutoLinkSuggestions workspaceSlug={workspaceSlug} />}
-      {data.installations.length > 0 && <GitHubPullRequestAutomation workspaceSlug={workspaceSlug} />}
-      {data.installations.length > 0 && <GitHubAutomationRules workspaceSlug={workspaceSlug} />}
-      {data.is_admin && data.installations.length > 0 && <GitHubIssueSync workspaceSlug={workspaceSlug} />}
-      {data.is_admin && data.installations.length > 0 && <GitHubUserMappings workspaceSlug={workspaceSlug} />}
-      {data.is_admin && data.installations.length > 0 && <GitHubSyncErrors workspaceSlug={workspaceSlug} />}
-      {data.is_admin && data.installations.length > 0 && (
-        <GitHubWorkspaceReset workspaceSlug={workspaceSlug} onReset={refresh} />
-      )}
     </div>
   );
 }

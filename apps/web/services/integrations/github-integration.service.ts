@@ -383,6 +383,20 @@ export class GitHubIntegrationService extends APIService {
     );
   }
 
+  getWorkspacePullRequestDiff(
+    workspaceSlug: string,
+    entityId: string,
+    params?: { page?: number; per_page?: number }
+  ): Promise<TPullRequestDiffResponse> {
+    const query = new URLSearchParams();
+    if (params?.page) query.set("page", String(params.page));
+    if (params?.per_page) query.set("per_page", String(params.per_page));
+    const suffix = query.toString() ? `?${query.toString()}` : "";
+    return unwrap(
+      this.get(`/api/integrations/workspaces/${workspaceSlug}/github/pull-requests/${entityId}/diff/${suffix}`)
+    );
+  }
+
   getMyAccount(): Promise<{ account: TGitHubAccount | null }> {
     return unwrap(this.get(`/api/integrations/users/me/github/`));
   }

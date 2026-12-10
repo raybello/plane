@@ -91,7 +91,9 @@ function InstallationCard(props: {
           {installation.account_avatar_url ? (
             <img src={installation.account_avatar_url} alt="" className="size-9 shrink-0 rounded-md" />
           ) : (
-            <div className="size-9 shrink-0 rounded-md bg-layer-3" />
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-md border border-subtle bg-layer-2 text-body-sm-semibold text-secondary uppercase">
+              {installation.account_login.slice(0, 1) || "G"}
+            </div>
           )}
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">

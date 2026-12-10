@@ -10,15 +10,25 @@ import { cn } from "@plane/utils";
 // services
 import { githubIntegrationService } from "@/services/integrations/github-integration.service";
 // local
-import type { TDevelopmentLink, TPullRequestDiffFile, TPullRequestDiffResponse } from "./types";
+import type { TDevelopmentLink, TPullRequestDiffFile, TPullRequestDiffResponse, TPullRequestListItem } from "./types";
 
-type Props = {
-  workspaceSlug: string;
-  projectId: string;
-  issueId: string;
-  link: TDevelopmentLink;
-  onClose: () => void;
-};
+type Props =
+  | {
+      workspaceSlug: string;
+      projectId: string;
+      issueId: string;
+      link: TDevelopmentLink;
+      pr?: never;
+      onClose: () => void;
+    }
+  | {
+      workspaceSlug: string;
+      projectId?: never;
+      issueId?: never;
+      link?: never;
+      pr: TPullRequestListItem;
+      onClose: () => void;
+    };
 
 type DiffError = {
   code?: string;
@@ -128,8 +138,21 @@ function DiffFileCard({ file, prUrl }: { file: TPullRequestDiffFile; prUrl: stri
   );
 }
 
-export function PullRequestDiffViewer({ workspaceSlug, projectId, issueId, link, onClose }: Props) {
-  const { entity } = link;
+export function PullRequestDiffViewer(props: Props) {
+  const { workspaceSlug, onClose } = props;
+  const entityId = props.link ? props.link.entity.id : props.pr.id;
+  const fallbackNumber = props.link ? props.link.entity.number : props.pr.number;
+  const fallbackTitle = props.link ? props.link.entity.title : props.pr.title;
+  const fallbackUrl = props.link ? props.link.entity.url : props.pr.url;
+  const fallbackRepo = props.link ? props.link.entity.repository : props.pr.repository;
+  const fallbackHeadRef = props.link ? props.link.entity.data.head_ref : props.pr.head_ref;
+  const fallbackBaseRef = props.link ? props.link.entity.data.base_ref : props.pr.base_ref;
+  const fallbackAdditions = props.link ? props.link.entity.data.additions : props.pr.additions;
+  const fallbackDeletions = props.link ? props.link.entity.data.deletions : props.pr.deletions;
+  const fallbackChangedFiles = props.link ? props.link.entity.data.changed_files : undefined;
+  const projectId = props.link ? props.projectId : undefined;
+  const issueId = props.link ? props.issueId : undefined;
+
   const [data, setData] = useState<TPullRequestDiffResponse | null>(null);
   const [files, setFiles] = useState<TPullRequestDiffFile[]>([]);
   const [page, setPage] = useState(1);
@@ -146,13 +169,16 @@ export function PullRequestDiffViewer({ workspaceSlug, projectId, issueId, link,
         setError(null);
       }
       try {
-        const response = await githubIntegrationService.getPullRequestDiff(
-          workspaceSlug,
-          projectId,
-          issueId,
-          entity.id,
-          { page: targetPage, per_page: 30 }
-        );
+        const response =
+          projectId && issueId
+            ? await githubIntegrationService.getPullRequestDiff(workspaceSlug, projectId, issueId, entityId, {
+                page: targetPage,
+                per_page: 30,
+              })
+            : await githubIntegrationService.getWorkspacePullRequestDiff(workspaceSlug, entityId, {
+                page: targetPage,
+                per_page: 30,
+              });
         setData(response);
         setPage(response.page);
         setFiles((prev) => (append ? [...prev, ...response.files] : response.files));
@@ -163,7 +189,7 @@ export function PullRequestDiffViewer({ workspaceSlug, projectId, issueId, link,
         setLoadingMore(false);
       }
     },
-    [workspaceSlug, projectId, issueId, entity.id]
+    [workspaceSlug, projectId, issueId, entityId]
   );
 
   useEffect(() => {
@@ -179,12 +205,12 @@ export function PullRequestDiffViewer({ workspaceSlug, projectId, issueId, link,
   }, [onClose]);
 
   const pr = data?.pull_request;
-  const prUrl = pr?.html_url || entity.url;
-  const headRef = pr?.head_ref || entity.data.head_ref;
-  const baseRef = pr?.base_ref || entity.data.base_ref;
-  const additions = pr?.additions ?? entity.data.additions;
-  const deletions = pr?.deletions ?? entity.data.deletions;
-  const changedFiles = pr?.changed_files ?? entity.data.changed_files ?? files.length;
+  const prUrl = pr?.html_url || fallbackUrl;
+  const headRef = pr?.head_ref || fallbackHeadRef;
+  const baseRef = pr?.base_ref || fallbackBaseRef;
+  const additions = pr?.additions ?? fallbackAdditions ?? undefined;
+  const deletions = pr?.deletions ?? fallbackDeletions ?? undefined;
+  const changedFiles = pr?.changed_files ?? fallbackChangedFiles ?? files.length;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -192,17 +218,17 @@ export function PullRequestDiffViewer({ workspaceSlug, projectId, issueId, link,
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={`Pull request #${entity.number ?? ""} diff`}
+        aria-label={`Pull request #${fallbackNumber ?? ""} diff`}
         className="shadow-xl relative z-10 flex max-h-[85vh] w-full max-w-5xl flex-col overflow-hidden rounded-lg border border-subtle bg-surface-1"
       >
         <div className="flex items-start justify-between gap-4 border-b border-subtle px-5 py-3.5">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              {entity.number && <span className="text-body-sm-medium text-tertiary">#{entity.number}</span>}
-              <h2 className="truncate text-body-md-semibold text-primary">{pr?.title || entity.title}</h2>
+              {fallbackNumber && <span className="text-body-sm-medium text-tertiary">#{fallbackNumber}</span>}
+              <h2 className="truncate text-body-md-semibold text-primary">{pr?.title || fallbackTitle}</h2>
             </div>
             <div className="mt-1 flex flex-wrap items-center gap-x-2 text-caption-sm-regular text-tertiary">
-              {(pr?.repo || entity.repository) && <span>{pr?.repo || entity.repository}</span>}
+              {(pr?.repo || fallbackRepo) && <span>{pr?.repo || fallbackRepo}</span>}
               {headRef && baseRef && (
                 <span>
                   · <code>{headRef}</code> → <code>{baseRef}</code>
