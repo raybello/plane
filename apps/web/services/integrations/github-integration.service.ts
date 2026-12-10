@@ -123,6 +123,47 @@ export class GitHubIntegrationService extends APIService {
     );
   }
 
+  branchCopied(
+    workspaceSlug: string,
+    projectId: string,
+    issueId: string
+  ): Promise<{ started: boolean; assigned: boolean }> {
+    return unwrap(
+      this.post(
+        `/api/integrations/workspaces/${workspaceSlug}/projects/${projectId}/issues/${issueId}/github/branch-copied/`
+      )
+    );
+  }
+
+  createBranch(
+    workspaceSlug: string,
+    projectId: string,
+    issueId: string,
+    data: { repository_id: string; base_branch?: string; draft_pr: boolean }
+  ): Promise<{ branch: string; branch_url: string; pull_request_url?: string }> {
+    return unwrap(
+      this.post(
+        `/api/integrations/workspaces/${workspaceSlug}/projects/${projectId}/issues/${issueId}/github/create-branch/`,
+        data
+      )
+    );
+  }
+
+  getMyPreferences(workspaceSlug: string): Promise<{ branch_name_format: string }> {
+    return unwrap(this.get(`/api/integrations/workspaces/${workspaceSlug}/github/my-preferences/`));
+  }
+
+  updateMyPreferences(
+    workspaceSlug: string,
+    data: { branch_name_format: string }
+  ): Promise<{ branch_name_format: string }> {
+    return unwrap(this.patch(`/api/integrations/workspaces/${workspaceSlug}/github/my-preferences/`, data));
+  }
+
+  syncAutolinks(workspaceSlug: string): Promise<void> {
+    return unwrap(this.post(`/api/integrations/workspaces/${workspaceSlug}/github/autolinks/sync/`));
+  }
+
   getDevelopment(workspaceSlug: string, projectId: string, issueId: string): Promise<TDevelopmentResponse> {
     return unwrap(
       this.get(`/api/integrations/workspaces/${workspaceSlug}/projects/${projectId}/issues/${issueId}/development/`)

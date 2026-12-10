@@ -30,6 +30,7 @@ export function CreateAppForm({ status }: { status: TGitHubAppStatus }) {
   const [host, setHost] = useState("github.com");
   const [isPublic, setIsPublic] = useState(true);
   const [allowAutolinks, setAllowAutolinks] = useState(false);
+  const [allowBranches, setAllowBranches] = useState(true);
   const [busy, setBusy] = useState(false);
   const isHttps = status.urls.plane.startsWith("https://");
 
@@ -42,6 +43,7 @@ export function CreateAppForm({ status }: { status: TGitHubAppStatus }) {
         organization: organization.trim() || undefined,
         public: isPublic,
         allow_autolinks: allowAutolinks,
+        allow_branches: allowBranches,
       });
       submitManifestForm(post_url, manifest);
     } catch (error) {
@@ -107,6 +109,18 @@ export function CreateAppForm({ status }: { status: TGitHubAppStatus }) {
             <span className="block text-body-xs-regular text-tertiary">
               Turns work item IDs on GitHub into links to Plane. Needs repository administration permission.
             </span>
+          </span>
+        </label>
+        <label className="flex items-start gap-2">
+          <input
+            type="checkbox"
+            className="mt-1"
+            checked={allowBranches}
+            onChange={(e) => setAllowBranches(e.target.checked)}
+          />
+          <span className="text-body-sm-regular text-primary">
+            Create branches and draft pull requests from Plane
+            <span className="block text-body-xs-regular text-tertiary">Needs write access to repository contents.</span>
           </span>
         </label>
       </div>

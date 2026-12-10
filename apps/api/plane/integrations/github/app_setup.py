@@ -98,8 +98,17 @@ def manifest_callback_url() -> str:
     return f"{plane_base_url()}/api/integrations/github/app/manifest/callback/"
 
 
-def build_manifest(name: str, *, public: bool = True, allow_autolinks: bool = False) -> Dict[str, Any]:
-    permissions = {**APP_PERMISSIONS, **(AUTOLINK_PERMISSIONS if allow_autolinks else {})}
+BRANCH_PERMISSIONS = {"contents": "write"}  # create branches and draft PRs from Plane
+
+
+def build_manifest(
+    name: str, *, public: bool = True, allow_autolinks: bool = False, allow_branches: bool = False
+) -> Dict[str, Any]:
+    permissions = {
+        **APP_PERMISSIONS,
+        **(AUTOLINK_PERMISSIONS if allow_autolinks else {}),
+        **(BRANCH_PERMISSIONS if allow_branches else {}),
+    }
     return {
         "name": name,
         "url": plane_base_url(),

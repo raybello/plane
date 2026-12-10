@@ -22,9 +22,24 @@ from plane.integrations.models import (
     IntegrationInstallation,
     IntegrationRepoProjectMapping,
     IntegrationRepository,
+    IntegrationSetting,
+    IntegrationUserAccount,
     SyncRecord,
     WorkItemExternalLink,
 )
+from plane.integrations.constants import Provider
+from plane.integrations.github import app_setup
+from plane.integrations.github.git_workflow import (
+    branch_name,
+    create_branch,
+    create_draft_pull_request,
+    on_branch_copied,
+    personal_format,
+    sanitize_ref,
+    sync_autolinks_task,
+    user_key,
+)
+from plane.integrations.github.oauth import user_client
 from plane.integrations.preferences import get_settings, update_settings
 
 PR_URL_RE = re.compile(r"^https?://(?P<host>[^/]+)/(?P<repo>[^/]+/[^/]+)/pull/(?P<number>\d+)(?:[/?#].*)?$")
@@ -127,12 +142,22 @@ class IssueDevelopmentEndpoint(SessionAPIView):
                     project_id=issue.project_id, issue_sync_direction__in=["outbound", "bidirectional"]
                 ).select_related("repository")
             ]
+        repositories = []
+        if connected:
+            repositories = [
+                {"id": str(repo.id), "full_name": repo.full_name, "default_branch": repo.default_branch}
+                for repo in IntegrationRepository.objects.filter(
+                    workspace_id=issue.workspace_id, removed_at__isnull=True, is_archived=False
+                ).order_by("full_name")
+            ]
         return Response(
             {
                 "enabled": connected,
                 "can_edit": role is not None and role >= 15,
                 "links": links,
                 "sync_targets": sync_targets,
+                "branch_name": branch_name(issue, request.user) if connected else None,
+                "repositories": repositories,
             }
         )
 
@@ -254,6 +279,104 @@ class WorkspaceGitHubSettingsEndpoint(SessionAPIView):
         if role != ADMIN:
             return forbidden()
         try:
-            return Response(update_settings(workspace.id, dict(request.data)))
+            values = update_settings(workspace.id, dict(request.data))
+            if request.data.get("autolinks_enabled"):
+                sync_autolinks_task.delay(str(workspace.id))
+            return Response(values)
         except ValueError as exc:
             return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+
+class IssueBranchCopiedEndpoint(SessionAPIView):
+    """Called when someone copies the branch name: optionally starts and assigns the work item."""
+
+    def post(self, request, slug, project_id, issue_id):
+        issue, role = IssueDevelopmentEndpoint()._issue(request, slug, project_id, issue_id)
+        if issue is None or role < 15:
+            return forbidden()
+        issue = Issue.issue_objects.select_related("project", "state").get(pk=issue.pk)
+        return Response(on_branch_copied(issue, request.user))
+
+
+class IssueCreateBranchEndpoint(SessionAPIView):
+    """Create the work item's branch on GitHub, optionally with a draft PR that closes it."""
+
+    def post(self, request, slug, project_id, issue_id):
+        issue, role = IssueDevelopmentEndpoint()._issue(request, slug, project_id, issue_id)
+        if issue is None or role < 15:
+            return forbidden()
+        repository = (
+            IntegrationRepository.objects.filter(
+                workspace_id=issue.workspace_id, pk=request.data.get("repository_id"), removed_at__isnull=True
+            )
+            .select_related("installation")
+            .first()
+        )
+        if repository is None:
+            return Response({"error": "Choose a connected repository."}, status=status.HTTP_400_BAD_REQUEST)
+        base = str(request.data.get("base_branch") or repository.default_branch or "main").strip()
+        requested = str(request.data.get("branch_name") or "").strip()
+        name = sanitize_ref(requested) if requested else branch_name(issue, request.user)
+        account = IntegrationUserAccount.objects.filter(user=request.user, host=repository.installation.host).first()
+        try:
+            client = (
+                user_client(account)
+                if account
+                else GitHubClient.for_installation(repository.installation.external_installation_id)
+            )
+            create_branch(client, repository.full_name, name, base)
+            repo_url = repository.html_url or (
+                f"{app_setup.web_base_url_for(repository.installation.host)}/{repository.full_name}"
+            )
+            result = {"branch": name, "branch_url": f"{repo_url}/tree/{name}"}
+            if request.data.get("draft_pr"):
+                key = f"{issue.project.identifier}-{issue.sequence_id}"
+                pr = create_draft_pull_request(
+                    client,
+                    repository.full_name,
+                    name,
+                    base,
+                    title=f"{key} {issue.name}"[:250],
+                    body=f"Closes {key}",
+                )
+                result["pull_request_url"] = pr.get("html_url")
+        except GitHubError as exc:
+            hint = ""
+            if exc.status in (403, 404):
+                hint = " The GitHub App needs write access to repository contents (God Mode → GitHub)."
+            return Response({"error": f"GitHub refused: {exc}.{hint}"}, status=status.HTTP_502_BAD_GATEWAY)
+        return Response(result, status=status.HTTP_201_CREATED)
+
+
+class MyGitHubPreferencesEndpoint(SessionAPIView):
+    """Personal branch name template (overrides the workspace one)."""
+
+    def get(self, request, slug):
+        workspace, _ = workspace_role(request.user, slug)
+        if workspace is None:
+            return forbidden()
+        return Response({"branch_name_format": personal_format(workspace.id, request.user.id) or ""})
+
+    def patch(self, request, slug):
+        workspace, _ = workspace_role(request.user, slug)
+        if workspace is None:
+            return forbidden()
+        value = str(request.data.get("branch_name_format") or "").strip()[:200]
+        IntegrationSetting.objects.update_or_create(
+            workspace=workspace,
+            provider=Provider.GITHUB,
+            key=user_key(request.user.id),
+            defaults={"value": {"value": value}},
+        )
+        return Response({"branch_name_format": value})
+
+
+class WorkspaceAutolinksSyncEndpoint(SessionAPIView):
+    def post(self, request, slug):
+        workspace, role = workspace_role(request.user, slug)
+        if role != ADMIN:
+            return forbidden()
+        if not get_settings(workspace.id)["autolinks_enabled"]:
+            return Response({"error": "Turn on autolinks first."}, status=status.HTTP_400_BAD_REQUEST)
+        sync_autolinks_task.delay(str(workspace.id))
+        return Response({"status": "scheduled"}, status=status.HTTP_202_ACCEPTED)

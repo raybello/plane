@@ -81,6 +81,26 @@ urlpatterns = [
         issue_sync.IssueCreateOnGitHubEndpoint.as_view(),
         name="integrations-issue-github-create",
     ),
+    path(
+        "workspaces/<str:slug>/github/my-preferences/",
+        development.MyGitHubPreferencesEndpoint.as_view(),
+        name="integrations-ws-github-my-preferences",
+    ),
+    path(
+        "workspaces/<str:slug>/github/autolinks/sync/",
+        development.WorkspaceAutolinksSyncEndpoint.as_view(),
+        name="integrations-ws-github-autolinks-sync",
+    ),
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/issues/<uuid:issue_id>/github/branch-copied/",
+        development.IssueBranchCopiedEndpoint.as_view(),
+        name="integrations-issue-branch-copied",
+    ),
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/issues/<uuid:issue_id>/github/create-branch/",
+        development.IssueCreateBranchEndpoint.as_view(),
+        name="integrations-issue-create-branch",
+    ),
     # Work item development panel
     path(
         "workspaces/<str:slug>/projects/<uuid:project_id>/issues/<uuid:issue_id>/development/",

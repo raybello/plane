@@ -27,6 +27,7 @@ export type TManifestRequest = {
   organization?: string;
   public: boolean;
   allow_autolinks: boolean;
+  allow_branches: boolean;
 };
 
 export type TManualCredentials = {

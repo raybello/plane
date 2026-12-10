@@ -106,7 +106,7 @@ Every feature has an ID. Each PR in section 4 lists the IDs it delivers, and a f
 | F5.11 | Unlink a single item (stop syncing) without deleting either side                                                                                                                                                                                                                                                                                 | L                   |
 | F5.12 | Issue transferred between mapped repos keeps the link and moves the work item between projects                                                                                                                                                                                                                                                   | L                   |
 | F5.13 | Historical import: backfill existing GitHub issues (filters: state, labels, since), resumable and rate-limit-aware, with a progress UI                                                                                                                                                                                                           | L (importer) P      |
-| F5.14 | Moving a work item to another project keeps the sync if the target project maps a repo                                                                                                                                                                                                                                                           | L                   |
+| F5.14 | Moving a work item to another project keeps the sync if the target project maps a repo. **Not applicable on CE:** Plane Community Edition has no "move to project" action; GitHub-side transfers (F5.12) are handled.                                                                                                                            | L                   |
 
 ### F6. Notifications, inbox and views
 
@@ -261,9 +261,9 @@ PR-0 fork+CI ─► PR-1 framework ─► PR-2 app+install+accounts ─► PR-3 
 
 **C2: Preview deployments.** `deployment_status` handling, bot-comment parsers (Vercel, Netlify, Cloudflare, Amplify), custom `…Preview` Markdown links, dropdown UI, 30-day expiry via Celery beat. _Delivers F4.5._ Depends on C1.
 
-**D1: Issue sync core.** Mapping UI (direction, trigger mode, state map including state_reason, field map); create and update in both directions for title, description, state, labels, assignees, priority, sub-issues, milestone ↔ module/cycle; Markdown ↔ HTML conversion with image re-hosting; echo suppression and conflict policy; sync banner; unlink; repo picker and "Create without GitHub" on create. _Delivers F5.1–F5.4, F5.8–F5.11._ Depends on PR-2 only (can start alongside PR-3).
+**D1: Issue sync core.** Mapping UI (direction, trigger mode, state map including state*reason, field map); create and update in both directions for title, description, state, labels, assignees, priority, sub-issues, milestone ↔ module/cycle; Markdown ↔ HTML conversion with image re-hosting; echo suppression and conflict policy; sync banner; unlink; repo picker and "Create without GitHub" on create. \_Delivers F5.1–F5.4, F5.8–F5.11.* Depends on PR-2 only (can start alongside PR-3).
 
-**D2: Comments, mentions and references.** Comment create, edit and delete both ways with attribution; mentions; `#12` references as links; issue transfer; project move. _Delivers F5.5–F5.7, F5.12, F5.14._ Depends on D1.
+**D2: Comments, mentions and references.** Comment create, edit and delete both ways with attribution; mentions; `#12` references as links; issue transfer. _Delivers F5.5–F5.7, F5.12 (F5.14 not applicable on CE)._ Depends on D1.
 
 **D3: Historical import.** Resumable backfill job with filters, progress UI and rate-limit pacing. _Delivers F5.13._ Depends on D1.
 

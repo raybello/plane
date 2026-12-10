@@ -14,7 +14,7 @@ from django.db import transaction
 from django.db.models.signals import post_save
 from django.dispatch import receiver
 
-from plane.db.models import Issue, IssueAssignee, IssueComment, IssueLabel
+from plane.db.models import Issue, IssueAssignee, IssueComment, IssueLabel, Project
 
 DEBOUNCE_SECONDS = 3
 
@@ -84,3 +84,25 @@ def issue_comment_saved(sender, instance, raw=False, **kwargs):
     if raw:
         return
     schedule_comment_outbound(instance.id, instance.project_id)
+
+
+@receiver(post_save, sender=Project, dispatch_uid="integrations_project_autolinks")
+def project_saved(sender, instance, created=False, raw=False, update_fields=None, **kwargs):
+    """New projects and identifier changes need their GitHub autolinks (when turned on)."""
+    if raw:
+        return
+    from plane.integrations.models import IntegrationInstallation, IntegrationSetting
+
+    if not IntegrationInstallation.objects.filter(workspace_id=instance.workspace_id).exists():
+        return
+    row = IntegrationSetting.objects.filter(workspace_id=instance.workspace_id, key="autolinks_enabled").first()
+    if not (row and (row.value or {}).get("value")):
+        return
+
+    def enqueue():
+        from plane.integrations.github.git_workflow import sync_autolinks_task
+
+        if _redis().set(f"integrations:autolinks:{instance.workspace_id}", "1", nx=True, ex=30):
+            sync_autolinks_task.apply_async(args=[str(instance.workspace_id)], countdown=10)
+
+    transaction.on_commit(enqueue)
