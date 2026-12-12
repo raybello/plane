@@ -10,11 +10,12 @@ import { setToast } from "@plane/blocks/toast";
 // services
 import { githubIntegrationService } from "@/services/integrations/github-integration.service";
 // local
-import type { TGitHubInstallation } from "./types";
+import type { TAvailableGitHubInstallation, TGitHubInstallation } from "./types";
 
 type Props = {
   workspaceSlug: string;
   installations: TGitHubInstallation[];
+  availableInstallations?: TAvailableGitHubInstallation[];
   isAdmin: boolean;
   onChange: () => void;
 };
@@ -66,9 +67,10 @@ function InstallationCard(props: {
   };
 
   const disconnect = async () => {
-    const confirmed = window.confirm(
-      `Disconnect ${installation.account_login}? The Plane App is uninstalled from it and linked pull requests stop updating.`
-    );
+    const message = installation.is_shared
+      ? `Disconnect ${installation.account_login} from this workspace? Linked pull requests in this workspace will stop updating, while other workspaces using this installation stay connected.`
+      : `Disconnect ${installation.account_login}? The Plane App is uninstalled from it and linked pull requests stop updating.`;
+    const confirmed = window.confirm(message);
     if (!confirmed) return;
     setBusy("disconnect");
     try {
@@ -104,6 +106,11 @@ function InstallationCard(props: {
               </span>
               {installation.host !== "github.com" && (
                 <span className="truncate text-body-xs-regular text-tertiary">{installation.host}</span>
+              )}
+              {installation.is_shared && (
+                <span className="rounded-full border border-subtle bg-layer-2 px-2 py-0.5 text-body-xs-medium text-tertiary">
+                  Shared
+                </span>
               )}
             </div>
             <div className="text-body-xs-regular text-tertiary">
@@ -199,8 +206,9 @@ function InstallationCard(props: {
 }
 
 export function GitHubInstallations(props: Props) {
-  const { workspaceSlug, installations, isAdmin, onChange } = props;
+  const { workspaceSlug, installations, availableInstallations = [], isAdmin, onChange } = props;
   const [starting, setStarting] = useState(false);
+  const [attachingId, setAttachingId] = useState<number | null>(null);
 
   const connect = async () => {
     setStarting(true);
@@ -214,6 +222,27 @@ export function GitHubInstallations(props: Props) {
         message: (error as { error?: string })?.error,
       });
       setStarting(false);
+    }
+  };
+
+  const attach = async (candidate: TAvailableGitHubInstallation) => {
+    setAttachingId(candidate.external_installation_id);
+    try {
+      await githubIntegrationService.attachInstallation(workspaceSlug, candidate.external_installation_id);
+      setToast({
+        type: "success",
+        title: "GitHub connected",
+        message: `${candidate.account_login} is now connected to this workspace.`,
+      });
+      onChange();
+    } catch (error) {
+      setToast({
+        type: "error",
+        title: "Couldn't connect organization",
+        message: (error as { error?: string })?.error,
+      });
+    } finally {
+      setAttachingId(null);
     }
   };
 
@@ -240,7 +269,7 @@ export function GitHubInstallations(props: Props) {
       {installations.length === 0 ? (
         <div className="rounded-lg border border-dashed border-subtle p-6 text-center text-body-sm-regular text-tertiary">
           {isAdmin
-            ? "No GitHub organization is connected. You'll pick the organization and repositories on GitHub."
+            ? "No GitHub organization is connected. Connect one from another workspace below, or install the App on a new account on GitHub."
             : "No GitHub organization is connected yet. Ask a workspace admin to connect one."}
         </div>
       ) : (
@@ -253,6 +282,57 @@ export function GitHubInstallations(props: Props) {
             onChange={onChange}
           />
         ))
+      )}
+      {isAdmin && availableInstallations.length > 0 && (
+        <div className="rounded-lg border border-subtle bg-layer-1">
+          <div className="border-b border-subtle px-4 py-3">
+            <div className="text-body-sm-medium text-primary">Already installed in your other workspaces</div>
+            <div className="text-body-xs-regular text-tertiary">
+              Reuse an existing GitHub App installation in this workspace without reinstalling it on GitHub.
+            </div>
+          </div>
+          <ul className="divide-y divide-subtle">
+            {availableInstallations.map((candidate) => (
+              <li
+                key={candidate.external_installation_id}
+                className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  {candidate.account_avatar_url ? (
+                    <img src={candidate.account_avatar_url} alt="" className="size-8 shrink-0 rounded-md" />
+                  ) : (
+                    <div className="flex size-8 shrink-0 items-center justify-center rounded-md border border-subtle bg-layer-2 text-body-xs-semibold text-secondary uppercase">
+                      {candidate.account_login.slice(0, 1) || "G"}
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="truncate text-body-sm-medium text-primary">{candidate.account_login}</span>
+                      <span className="rounded-full border border-subtle bg-layer-2 px-2 py-0.5 text-body-xs-medium text-secondary">
+                        {candidate.edition_label ||
+                          (candidate.host === "github.com" ? "GitHub.com" : "GitHub Enterprise")}
+                      </span>
+                    </div>
+                    <div className="text-body-xs-regular text-tertiary">
+                      Connected in {candidate.workspaces.join(", ")} · {candidate.repository_count}{" "}
+                      {candidate.repository_count === 1 ? "repository" : "repositories"}
+                      {candidate.suspended && <span className="text-danger-primary"> · Suspended on GitHub</span>}
+                    </div>
+                  </div>
+                </div>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  stretch="auto"
+                  loading={attachingId === candidate.external_installation_id}
+                  disabled={candidate.suspended || attachingId !== null}
+                  label="Connect to this workspace"
+                  onClick={() => void attach(candidate)}
+                />
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </section>
   );

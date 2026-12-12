@@ -33,7 +33,12 @@ from plane.integrations.github.installations import (
     sync_repositories,
 )
 from plane.integrations.models import ExternalUserMapping, IntegrationInstallation, IntegrationUserAccount
-from plane.integrations.state import consume_state, issue_state
+from plane.integrations.state import (
+    consume_pending_install,
+    consume_state,
+    issue_state,
+    remember_pending_install,
+)
 from plane.license.api.permissions import InstanceAdminPermission
 from plane.utils.host import base_host
 from plane.utils.path_validator import validate_next_path
@@ -108,8 +113,18 @@ def serialize_account(account):
     }
 
 
-def serialize_installation(installation):
+def serialize_installation(installation, *, is_shared=None):
     repos = installation.repositories.filter(removed_at__isnull=True).order_by("full_name")
+    if is_shared is None:
+        is_shared = (
+            IntegrationInstallation.objects.filter(
+                provider=installation.provider,
+                host=installation.host,
+                external_installation_id=installation.external_installation_id,
+            )
+            .exclude(pk=installation.pk)
+            .exists()
+        )
     return {
         "id": str(installation.id),
         "provider": installation.provider,
@@ -124,6 +139,7 @@ def serialize_installation(installation):
         "account_avatar_url": installation.account_avatar_url,
         "repository_selection": installation.repository_selection,
         "suspended": installation.suspended_at is not None,
+        "is_shared": bool(is_shared),
         "installed_by": str(installation.installed_by_id) if installation.installed_by_id else None,
         "created_at": installation.created_at,
         "settings_url": _installation_settings_url(installation),
@@ -141,6 +157,48 @@ def serialize_installation(installation):
             for repo in repos
         ],
     }
+
+
+def _available_installations_for(user, workspace, host):
+    """Existing installations on this host from the user's other admin workspaces not yet linked here."""
+    already_linked = set(
+        IntegrationInstallation.objects.filter(workspace=workspace, host=host).values_list(
+            "external_installation_id", flat=True
+        )
+    )
+    admin_workspace_ids = list(
+        WorkspaceMember.objects.filter(member=user, role=ADMIN, is_active=True)
+        .exclude(workspace=workspace)
+        .values_list("workspace_id", flat=True)
+    )
+    if not admin_workspace_ids:
+        return []
+    candidates = (
+        IntegrationInstallation.objects.filter(workspace_id__in=admin_workspace_ids, host=host)
+        .exclude(external_installation_id__in=already_linked)
+        .select_related("workspace")
+        .order_by("created_at")
+    )
+    grouped = {}
+    for inst in candidates:
+        entry = grouped.get(inst.external_installation_id)
+        if entry is None:
+            entry = {
+                "external_installation_id": inst.external_installation_id,
+                "account_login": inst.account_login,
+                "account_type": inst.account_type,
+                "account_avatar_url": inst.account_avatar_url,
+                "host": inst.host,
+                "edition": edition_for_host(inst.host),
+                "edition_label": edition_label_for_host(inst.host),
+                "suspended": inst.suspended_at is not None,
+                "repository_count": inst.repositories.filter(removed_at__isnull=True).count(),
+                "workspaces": [inst.workspace.name],
+            }
+            grouped[inst.external_installation_id] = entry
+        elif inst.workspace.name not in entry["workspaces"]:
+            entry["workspaces"].append(inst.workspace.name)
+    return list(grouped.values())
 
 
 def _installation_settings_url(installation):
@@ -330,15 +388,19 @@ class WorkspaceGitHubEndpoint(SessionAPIView):
         }
         account = IntegrationUserAccount.objects.filter(user=request.user, host=status_data["host"]).first()
         installations = []
+        available_installations = []
         if status_data["enabled"]:
             installations = [
                 serialize_installation(installation)
                 for installation in IntegrationInstallation.objects.filter(workspace=workspace).order_by("created_at")
             ]
+            if role == ADMIN:
+                available_installations = _available_installations_for(request.user, workspace, status_data["host"])
         return Response(
             {
                 "app": app,
                 "installations": installations,
+                "available_installations": available_installations,
                 "account": serialize_account(account),
                 "is_admin": role == ADMIN,
             }
@@ -353,13 +415,14 @@ class WorkspaceGitHubInstallEndpoint(SessionAPIView):
         status_data = app_status()
         if not (status_data["configured"] and status_data["enabled"]):
             return Response({"error": "The GitHub integration is not enabled on this instance."}, status=400)
-        state = issue_state(
-            "install",
-            workspace_id=str(workspace.id),
-            workspace_slug=workspace.slug,
-            user_id=str(request.user.id),
-            host=status_data["host"],
-        )
+        install_ctx = {
+            "workspace_id": str(workspace.id),
+            "workspace_slug": workspace.slug,
+            "user_id": str(request.user.id),
+            "host": status_data["host"],
+        }
+        state = issue_state("install", **install_ctx)
+        remember_pending_install(**install_ctx)
         return Response(
             {
                 "url": app_setup.install_url(
@@ -370,6 +433,55 @@ class WorkspaceGitHubInstallEndpoint(SessionAPIView):
                 )
             }
         )
+
+
+class WorkspaceGitHubAttachInstallationEndpoint(SessionAPIView):
+    """Connect an already-installed GitHub App installation from another admin workspace (or accessible via OAuth)."""
+
+    def post(self, request, slug):
+        workspace, role = workspace_role(request.user, slug)
+        if role != ADMIN:
+            return forbidden()
+        status_data = app_status()
+        if not (status_data["configured"] and status_data["enabled"]):
+            return Response({"error": "The GitHub integration is not enabled on this instance."}, status=400)
+        raw_id = request.data.get("external_installation_id")
+        try:
+            external_installation_id = int(raw_id)
+        except (TypeError, ValueError):
+            return Response({"error": "external_installation_id is required."}, status=status.HTTP_400_BAD_REQUEST)
+
+        host = status_data["host"]
+        # Verify the admin already administers another workspace with this installation, or proves access via OAuth.
+        admin_workspace_ids = WorkspaceMember.objects.filter(
+            member=request.user, role=ADMIN, is_active=True
+        ).values_list("workspace_id", flat=True)
+        can_attach = IntegrationInstallation.objects.filter(
+            workspace_id__in=admin_workspace_ids,
+            host=host,
+            external_installation_id=external_installation_id,
+        ).exists()
+        if not can_attach:
+            account = IntegrationUserAccount.objects.filter(user=request.user, host=host).first()
+            if account is not None:
+                try:
+                    can_attach = oauth.user_can_access_installation(account, external_installation_id)
+                except GitHubError as exc:
+                    return Response({"error": f"GitHub error: {exc}"}, status=status.HTTP_502_BAD_GATEWAY)
+        if not can_attach:
+            return Response(
+                {"error": "You don't have access to that GitHub installation."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        try:
+            installation = link_installation(workspace, external_installation_id, request.user, host=host)
+        except InstallationLinkError as exc:
+            return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        except GitHubError as exc:
+            logger.warning("Attaching shared GitHub installation failed", exc_info=True)
+            return Response({"error": f"GitHub error: {exc}"}, status=status.HTTP_502_BAD_GATEWAY)
+        return Response(serialize_installation(installation), status=status.HTTP_201_CREATED)
 
 
 class WorkspaceGitHubInstallationEndpoint(SessionAPIView):
@@ -488,21 +600,44 @@ class GitHubInstallCallbackEndpoint(SessionAPIView):
         context = consume_state(request.GET.get("state", ""), "install")
 
         if context is None:
-            # Configuration change started on GitHub (no state): refresh a known installation.
-            installation = (
-                IntegrationInstallation.objects.filter(external_installation_id=installation_id).first()
-                if installation_id and installation_id.isdigit()
-                else None
+            # GitHub drops `state` when the user clicks Save on an already-installed App.
+            # Recover a recent pending install started by this user if that workspace doesn't have it yet.
+            pending = (
+                consume_pending_install(str(request.user.id)) if installation_id and installation_id.isdigit() else None
             )
-            if installation is None:
-                return web_redirect(request, "", github_error="This GitHub installation isn't linked to a workspace.")
-            _, role = workspace_role(request.user, installation.workspace.slug)
-            if role is not None:
-                try:
-                    sync_repositories(installation)
-                except GitHubError:
-                    logger.warning("Repository sync after install update failed", exc_info=True)
-            return web_redirect(request, settings_path(installation.workspace.slug), github="updated")
+            if (
+                pending
+                and pending.get("workspace_id")
+                and not IntegrationInstallation.objects.filter(
+                    workspace_id=pending["workspace_id"], external_installation_id=int(installation_id)
+                ).exists()
+            ):
+                context = pending
+            else:
+                # Configuration change started on GitHub (no state): refresh every linked workspace installation.
+                installations = (
+                    list(
+                        IntegrationInstallation.objects.filter(external_installation_id=installation_id)
+                        .select_related("workspace")
+                        .order_by("created_at")
+                    )
+                    if installation_id and installation_id.isdigit()
+                    else []
+                )
+                if not installations:
+                    return web_redirect(
+                        request, "", github_error="This GitHub installation isn't linked to a workspace."
+                    )
+                redirect_slug = installations[0].workspace.slug
+                for installation in installations:
+                    _, role = workspace_role(request.user, installation.workspace.slug)
+                    if role is not None:
+                        redirect_slug = installation.workspace.slug
+                        try:
+                            sync_repositories(installation)
+                        except GitHubError:
+                            logger.warning("Repository sync after install update failed", exc_info=True)
+                return web_redirect(request, settings_path(redirect_slug), github="updated")
 
         slug = context["workspace_slug"]
         if context.get("user_id") != str(request.user.id):

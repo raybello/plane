@@ -133,7 +133,21 @@ def health_summary(now=None) -> Dict[str, Any]:
         totals[row["status"]] = row["n"]
     bounds = WebhookDelivery.objects.aggregate(last=Max("created_at"), oldest=Min("created_at"))
     last = WebhookDelivery.objects.order_by("-created_at").only("event", "action", "created_at").first()
-    installations = IntegrationInstallation.objects.select_related("workspace").order_by("account_login")
+    installations = IntegrationInstallation.objects.select_related("workspace").order_by("account_login", "created_at")
+    grouped_installations: Dict[int, Dict[str, Any]] = {}
+    for installation in installations:
+        entry = grouped_installations.get(installation.external_installation_id)
+        if entry is None:
+            grouped_installations[installation.external_installation_id] = {
+                "external_installation_id": installation.external_installation_id,
+                "account_login": installation.account_login,
+                "workspace": installation.workspace.slug,
+                "workspaces": [installation.workspace.slug],
+                "suspended": installation.suspended_at is not None,
+            }
+        elif installation.workspace.slug not in entry["workspaces"]:
+            entry["workspaces"].append(installation.workspace.slug)
+            entry["workspace"] = ", ".join(entry["workspaces"])
     return {
         "last_24h": last_24h,
         "totals": totals,
@@ -142,15 +156,7 @@ def health_summary(now=None) -> Dict[str, Any]:
         "oldest_delivery_at": bounds["oldest"],
         "retention_days": retention_days(),
         "events": sorted(WebhookDelivery.objects.order_by("event").values_list("event", flat=True).distinct()[:100]),
-        "installations": [
-            {
-                "external_installation_id": installation.external_installation_id,
-                "account_login": installation.account_login,
-                "workspace": installation.workspace.slug,
-                "suspended": installation.suspended_at is not None,
-            }
-            for installation in installations
-        ],
+        "installations": list(grouped_installations.values()),
     }
 
 

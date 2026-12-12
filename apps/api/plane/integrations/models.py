@@ -61,7 +61,10 @@ class IntegrationProvider(IntegrationBaseModel):
 
 
 class IntegrationInstallation(IntegrationBaseModel):
-    """A provider app installed on an external account (GitHub org or user), linked to one workspace."""
+    """A provider app installed on an external account (GitHub org or user), linked to a workspace.
+
+    The same external installation can be linked to multiple workspaces so teams sharing one
+    GitHub account/org can connect repositories to several Plane workspaces."""
 
     workspace = models.ForeignKey("db.Workspace", on_delete=models.CASCADE, related_name="integration_installations")
     provider = models.CharField(max_length=32, choices=Provider.choices, default=Provider.GITHUB)
@@ -96,10 +99,13 @@ class IntegrationInstallation(IntegrationBaseModel):
         db_table = "integration_installations"
         constraints = [
             models.UniqueConstraint(
-                fields=["provider", "host", "external_installation_id"], name="integration_installation_unique"
+                fields=["workspace", "provider", "host", "external_installation_id"],
+                name="integration_installation_unique",
             ),
-            # One external account (e.g. a GitHub org) can feed only one workspace.
-            models.UniqueConstraint(fields=["provider", "host", "account_id"], name="integration_account_unique"),
+            models.UniqueConstraint(
+                fields=["workspace", "provider", "host", "account_id"],
+                name="integration_account_unique",
+            ),
         ]
 
     def __str__(self):

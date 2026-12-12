@@ -48,11 +48,25 @@ export type TGitHubInstallation = {
   account_avatar_url: string;
   repository_selection: "all" | "selected";
   suspended: boolean;
+  is_shared?: boolean;
   installed_by: string | null;
   created_at: string;
   settings_url: string;
   last_resync?: TInstallationResync | null;
   repositories: TGitHubRepository[];
+};
+
+export type TAvailableGitHubInstallation = {
+  external_installation_id: number;
+  account_login: string;
+  account_type: string;
+  account_avatar_url: string;
+  host: string;
+  edition?: TGitHubEdition;
+  edition_label?: string;
+  suspended: boolean;
+  repository_count: number;
+  workspaces: string[];
 };
 
 export type TWorkspaceGitHub = {
@@ -69,6 +83,7 @@ export type TWorkspaceGitHub = {
     html_url: string;
   };
   installations: TGitHubInstallation[];
+  available_installations?: TAvailableGitHubInstallation[];
   account: TGitHubAccount | null;
   is_admin: boolean;
 };
