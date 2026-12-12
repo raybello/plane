@@ -62,14 +62,18 @@ def _finish(delivery, status, error=""):
     delivery.save(update_fields=["status", "last_error", "processed_at", "updated_at"])
 
 
-def _resolve_installation(delivery):
+def _resolve_installations(delivery):
     if not delivery.external_installation_id:
-        return None
-    return IntegrationInstallation.objects.filter(
-        provider=delivery.provider,
-        host=delivery.host,
-        external_installation_id=delivery.external_installation_id,
-    ).first()
+        return []
+    return list(
+        IntegrationInstallation.objects.filter(
+            provider=delivery.provider,
+            host=delivery.host,
+            external_installation_id=delivery.external_installation_id,
+        )
+        .select_related("workspace", "provider_record")
+        .order_by("created_at")
+    )
 
 
 @shared_task(bind=True, max_retries=MAX_ATTEMPTS, acks_late=True)
@@ -80,17 +84,22 @@ def process_webhook_delivery(self, delivery_id):
         return "skipped"
     started = time.monotonic()
 
-    ctx = EventContext(
-        delivery=delivery,
-        provider=delivery.provider,
-        host=delivery.host,
-        event=delivery.event,
-        action=delivery.action,
-        payload=delivery.payload,
-        installation=_resolve_installation(delivery),
-    )
+    installations = _resolve_installations(delivery)
+    targets = installations if installations else [None]
     try:
-        handled = dispatch(ctx)
+        handled = False
+        for installation in targets:
+            ctx = EventContext(
+                delivery=delivery,
+                provider=delivery.provider,
+                host=delivery.host,
+                event=delivery.event,
+                action=delivery.action,
+                payload=delivery.payload,
+                installation=installation,
+            )
+            if dispatch(ctx):
+                handled = True
     except Exception as exc:  # noqa: BLE001 - every failure is recorded on the delivery
         retryable = getattr(exc, "retryable", True)
         error = f"{exc.__class__.__name__}: {exc}"

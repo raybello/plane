@@ -58,6 +58,14 @@ export class GitHubIntegrationService extends APIService {
     return unwrap(this.post(`/api/integrations/workspaces/${workspaceSlug}/github/install/`));
   }
 
+  attachInstallation(workspaceSlug: string, externalInstallationId: number): Promise<TGitHubInstallation> {
+    return unwrap(
+      this.post(`/api/integrations/workspaces/${workspaceSlug}/github/installations/attach/`, {
+        external_installation_id: externalInstallationId,
+      })
+    );
+  }
+
   syncInstallation(workspaceSlug: string, installationId: string): Promise<TGitHubInstallation> {
     return unwrap(this.post(`/api/integrations/workspaces/${workspaceSlug}/github/installations/${installationId}/`));
   }

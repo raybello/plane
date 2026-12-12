@@ -291,15 +291,163 @@ class TestInstallFlow:
         )
         assert "github_error=" in response.url
 
-    def test_org_already_linked_elsewhere_is_refused(self, workspace, create_user, configured_app):
+    def test_org_can_be_shared_across_workspaces(self, workspace, create_user, configured_app):
+        from plane.db.models import Workspace
+
+        other = Workspace.objects.create(name="Other", owner=create_user, slug="other-ws")
+        first = IntegrationInstallation.objects.create(
+            workspace=other, external_installation_id=77, account_id=500, account_login="acme"
+        )
+        second = link_installation(
+            workspace, 77, create_user, host="github.com", client=fake_installation_client([repo(1, "api")])
+        )
+        assert second.workspace_id == workspace.id
+        assert second.external_installation_id == first.external_installation_id == 77
+        assert IntegrationInstallation.objects.filter(external_installation_id=77).count() == 2
+        assert IntegrationRepository.objects.filter(installation=second, full_name="acme/api").exists()
+
+    def test_same_account_different_installation_in_same_workspace_is_refused(
+        self, workspace, create_user, configured_app
+    ):
+        IntegrationInstallation.objects.create(
+            workspace=workspace, external_installation_id=77, account_id=500, account_login="acme"
+        )
+        with pytest.raises(InstallationLinkError):
+            link_installation(workspace, 88, create_user, host="github.com", client=fake_installation_client([]))
+
+    def test_attach_existing_installation_from_other_admin_workspace(
+        self, session_client, workspace, create_user, configured_app
+    ):
+        from plane.db.models import Workspace, WorkspaceMember
+
+        other = Workspace.objects.create(name="Can Adjust", owner=create_user, slug="can-adjust")
+        WorkspaceMember.objects.create(workspace=other, member=create_user, role=20)
+        other_inst = IntegrationInstallation.objects.create(
+            workspace=other, external_installation_id=77, account_id=500, account_login="acme"
+        )
+        IntegrationRepository.objects.create(
+            installation=other_inst, workspace=other, external_repo_id=1, full_name="acme/api"
+        )
+
+        # Target workspace sees `acme` in available_installations.
+        overview = session_client.get(f"/api/integrations/workspaces/{workspace.slug}/github/")
+        assert overview.status_code == 200
+        available = overview.json()["available_installations"]
+        assert len(available) == 1
+        assert available[0]["external_installation_id"] == 77
+        assert available[0]["account_login"] == "acme"
+        assert available[0]["workspaces"] == ["Can Adjust"]
+        assert available[0]["repository_count"] == 1
+
+        # One-click attach connects it without an external GitHub round-trip.
+        client = fake_installation_client([repo(1, "api")])
+        with patch("plane.integrations.github.installations.GitHubClient.for_installation", return_value=client):
+            attach = session_client.post(
+                f"/api/integrations/workspaces/{workspace.slug}/github/installations/attach/",
+                {"external_installation_id": 77},
+                format="json",
+            )
+        assert attach.status_code == 201
+        body = attach.json()
+        assert body["external_installation_id"] == 77
+        assert body["is_shared"] is True
+        assert [r["full_name"] for r in body["repositories"]] == ["acme/api"]
+
+        # Once linked, it disappears from available_installations.
+        after = session_client.get(f"/api/integrations/workspaces/{workspace.slug}/github/")
+        assert after.json()["available_installations"] == []
+        assert after.json()["installations"][0]["is_shared"] is True
+
+    def test_attach_installation_denied_without_access(self, session_client, workspace, configured_app):
+        from plane.db.models import User, Workspace
+
+        stranger = User.objects.create(email="stranger@plane.example.test", username="stranger")
+        stranger_ws = Workspace.objects.create(name="Stranger WS", owner=stranger, slug="stranger-ws")
+        IntegrationInstallation.objects.create(
+            workspace=stranger_ws, external_installation_id=99, account_id=999, account_login="secret-org"
+        )
+
+        response = session_client.post(
+            f"/api/integrations/workspaces/{workspace.slug}/github/installations/attach/",
+            {"external_installation_id": 99},
+            format="json",
+        )
+        assert response.status_code == 403
+        assert not IntegrationInstallation.objects.filter(workspace=workspace, external_installation_id=99).exists()
+
+    def test_callback_without_state_recovers_pending_install_for_shared_org(
+        self, session_client, workspace, create_user, configured_app, fake_redis
+    ):
         from plane.db.models import Workspace
 
         other = Workspace.objects.create(name="Other", owner=create_user, slug="other-ws")
         IntegrationInstallation.objects.create(
             workspace=other, external_installation_id=77, account_id=500, account_login="acme"
         )
-        with pytest.raises(InstallationLinkError):
-            link_installation(workspace, 77, create_user, host="github.com", client=fake_installation_client([]))
+        # User clicks Connect GitHub in `workspace`, which stores a pending install fallback.
+        start = session_client.post(f"/api/integrations/workspaces/{workspace.slug}/github/install/")
+        assert start.status_code == 200
+
+        # GitHub redirects back without `state` after Save on an already-installed App.
+        cb = session_client.get(
+            "/api/integrations/github/install/callback/", {"installation_id": "77", "setup_action": "update"}
+        )
+        assert cb.status_code == 302
+        assert "github.com/login/oauth/authorize" in cb.url
+
+    def test_disconnect_shared_installation_preserves_github_app_and_other_workspace(
+        self, session_client, workspace, create_user, configured_app
+    ):
+        from plane.db.models import Workspace
+
+        other = Workspace.objects.create(name="Other", owner=create_user, slug="other-ws")
+        other_inst = IntegrationInstallation.objects.create(
+            workspace=other, external_installation_id=77, account_id=500, account_login="acme"
+        )
+        mine = IntegrationInstallation.objects.create(
+            workspace=workspace, external_installation_id=77, account_id=500, account_login="acme"
+        )
+        client = MagicMock()
+        with patch("plane.integrations.github.installations.GitHubClient.for_installation", return_value=client):
+            response = session_client.delete(
+                f"/api/integrations/workspaces/{workspace.slug}/github/installations/{mine.id}/"
+            )
+        assert response.status_code == 204
+        client.delete.assert_not_called()
+        assert not IntegrationInstallation.objects.filter(pk=mine.pk).exists()
+        assert IntegrationInstallation.objects.filter(pk=other_inst.pk).exists()
+
+    def test_webhook_fans_out_to_all_workspaces_sharing_installation(self, workspace, create_user, configured_app):
+        from plane.db.models import Workspace
+        from plane.integrations.models import WebhookDelivery
+        from plane.integrations.tasks import process_webhook_delivery
+
+        other = Workspace.objects.create(name="Other", owner=create_user, slug="other-ws")
+        inst_a = IntegrationInstallation.objects.create(
+            workspace=workspace, external_installation_id=77, account_id=500, account_login="acme"
+        )
+        inst_b = IntegrationInstallation.objects.create(
+            workspace=other, external_installation_id=77, account_id=500, account_login="acme"
+        )
+        delivery = WebhookDelivery.objects.create(
+            provider="github",
+            host="github.com",
+            delivery_id="shared-fanout-1",
+            event="installation_repositories",
+            action="added",
+            external_installation_id=77,
+            payload={
+                "action": "added",
+                "repository_selection": "selected",
+                "installation": {"id": 77},
+                "repositories_added": [{"id": 501, "full_name": "acme/shared-repo", "private": False}],
+                "repositories_removed": [],
+            },
+        )
+        result = process_webhook_delivery(str(delivery.id))
+        assert result == "processed"
+        assert IntegrationRepository.objects.filter(installation=inst_a, external_repo_id=501).exists()
+        assert IntegrationRepository.objects.filter(installation=inst_b, external_repo_id=501).exists()
 
     def test_resync_marks_removed_repos(self, session_client, workspace, configured_app):
         installation = IntegrationInstallation.objects.create(

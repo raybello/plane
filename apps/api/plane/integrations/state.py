@@ -46,3 +46,22 @@ def consume_state(token: str, purpose: str) -> Optional[Dict[str, Any]]:
 def store_state(token: str, data: Dict[str, Any]) -> None:
     """Re-store a consumed context under the same token (used to chain install -> OAuth)."""
     _redis().set(_PREFIX + token, json.dumps(data, default=str), ex=STATE_TTL_SECONDS)
+
+
+_PENDING_INSTALL_PREFIX = "integrations:pending_install:"
+
+
+def remember_pending_install(user_id: str, **context: Any) -> None:
+    """Fallback context when GitHub drops `state` while saving an already-installed App."""
+    payload = {"user_id": str(user_id), **context}
+    _redis().set(_PENDING_INSTALL_PREFIX + str(user_id), json.dumps(payload, default=str), ex=STATE_TTL_SECONDS)
+
+
+def consume_pending_install(user_id: str) -> Optional[Dict[str, Any]]:
+    key = _PENDING_INSTALL_PREFIX + str(user_id)
+    cache = _redis()
+    raw = cache.get(key)
+    if raw is None:
+        return None
+    cache.delete(key)
+    return json.loads(raw.decode() if isinstance(raw, bytes) else raw)

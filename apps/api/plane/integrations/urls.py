@@ -86,6 +86,11 @@ urlpatterns = [
         name="integrations-ws-github-install",
     ),
     path(
+        "workspaces/<str:slug>/github/installations/attach/",
+        views.WorkspaceGitHubAttachInstallationEndpoint.as_view(),
+        name="integrations-ws-github-attach-installation",
+    ),
+    path(
         "workspaces/<str:slug>/github/installations/<uuid:pk>/",
         views.WorkspaceGitHubInstallationEndpoint.as_view(),
         name="integrations-ws-github-installation",

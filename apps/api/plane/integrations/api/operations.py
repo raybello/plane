@@ -196,10 +196,26 @@ class RateLimitEndpoint(AdminSessionAPIView):
     MAX_INSTALLATIONS = 50
 
     def get(self, request):
-        installations = IntegrationInstallation.objects.select_related("workspace").order_by("account_login")[
-            : self.MAX_INSTALLATIONS
-        ]
-        return Response({"installations": [operations.rate_limit_for(installation) for installation in installations]})
+        rows = IntegrationInstallation.objects.select_related("workspace").order_by("account_login", "created_at")
+        unique_installations = []
+        workspaces_by_ext_id = {}
+        for installation in rows:
+            ext_id = installation.external_installation_id
+            if ext_id not in workspaces_by_ext_id:
+                if len(unique_installations) >= self.MAX_INSTALLATIONS:
+                    continue
+                unique_installations.append(installation)
+                workspaces_by_ext_id[ext_id] = [installation.workspace.slug]
+            elif installation.workspace.slug not in workspaces_by_ext_id[ext_id]:
+                workspaces_by_ext_id[ext_id].append(installation.workspace.slug)
+        results = []
+        for installation in unique_installations:
+            entry = operations.rate_limit_for(installation)
+            slugs = workspaces_by_ext_id[installation.external_installation_id]
+            entry["workspace"] = ", ".join(slugs)
+            entry["workspaces"] = slugs
+            results.append(entry)
+        return Response({"installations": results})
 
 
 # --- Workspace admin: resync, sync errors, reset --------------------------------------

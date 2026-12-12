@@ -59,37 +59,35 @@ def link_installation(
     fields = _installation_fields(data)
 
     existing = IntegrationInstallation.objects.filter(
-        provider=provider, host=host, external_installation_id=external_installation_id
+        workspace=workspace, provider=provider, host=host, external_installation_id=external_installation_id
     ).first()
-    if existing and existing.workspace_id != workspace.id:
-        raise InstallationLinkError(
-            f"{fields['account_login']} is already connected to another workspace. Disconnect it there first."
-        )
     other = (
-        IntegrationInstallation.objects.filter(provider=provider, host=host, account_id=fields["account_id"])
+        IntegrationInstallation.objects.filter(
+            workspace=workspace, provider=provider, host=host, account_id=fields["account_id"]
+        )
         .exclude(external_installation_id=external_installation_id)
         .first()
     )
     if other:
-        raise InstallationLinkError(f"{fields['account_login']} is already connected to a workspace.")
+        raise InstallationLinkError(f"{fields['account_login']} is already connected to this workspace.")
 
     bot = get_or_create_github_bot(workspace)
     try:
         with transaction.atomic():
             installation, _ = IntegrationInstallation.objects.update_or_create(
+                workspace=workspace,
                 provider=provider,
                 host=host,
                 external_installation_id=external_installation_id,
                 defaults={
                     **fields,
-                    "workspace": workspace,
                     "provider_record": provider_record,
                     "bot_user": bot,
                     "installed_by": existing.installed_by if existing else user,
                 },
             )
     except IntegrityError as exc:
-        raise InstallationLinkError("This GitHub account is already connected to a workspace.") from exc
+        raise InstallationLinkError("This GitHub account is already connected to this workspace.") from exc
 
     sync_repositories(installation, client=client)
     return installation
@@ -127,8 +125,20 @@ def sync_repositories(installation: IntegrationInstallation, client: Optional[Gi
 
 
 def disconnect_installation(installation: IntegrationInstallation, *, uninstall: bool = True) -> None:
-    """Remove the link (and everything tracked through it). Optionally uninstall the App on GitHub too."""
-    if uninstall:
+    """Remove the workspace's link (and everything tracked through it).
+
+    Uninstalls the App on GitHub only when no other workspace on this instance still uses the
+    same external installation."""
+    shared_elsewhere = (
+        IntegrationInstallation.objects.filter(
+            provider=installation.provider,
+            host=installation.host,
+            external_installation_id=installation.external_installation_id,
+        )
+        .exclude(pk=installation.pk)
+        .exists()
+    )
+    if uninstall and not shared_elsewhere:
         try:
             GitHubClient.for_installation(installation).delete(
                 f"/app/installations/{installation.external_installation_id}"

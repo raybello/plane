@@ -156,6 +156,7 @@ export function GitHubIntegrationRoot({ workspaceSlug }: { workspaceSlug: string
             <GitHubInstallations
               workspaceSlug={workspaceSlug}
               installations={data.installations}
+              availableInstallations={data.available_installations ?? []}
               isAdmin={data.is_admin}
               onChange={refresh}
             />
