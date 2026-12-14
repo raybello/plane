@@ -12,6 +12,11 @@ from plane.db.models import Issue, IssueRelation, Project, ProjectMember, State,
 
 
 @pytest.fixture(autouse=True)
+def _fresh_throttle(fresh_api_throttle):
+    yield
+
+
+@pytest.fixture(autouse=True)
 def no_activity():
     with patch("plane.integrations.compat.relations.issue_activity.delay") as delay:
         yield delay
