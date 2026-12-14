@@ -178,4 +178,17 @@ The upstream Plane MCP server (`plane-mcp-server` / `plane-sdk`) is written agai
     - `list_workitem_pages` lists the project pages that mention the work item.
     - `attach_to_workitem` and `detach_from_workitem` answer 400 and explain why.
 
+- **Estimates** (`project_estimate` tool), in `plane/integrations/compat/estimates.py`, on CE's `Estimate` and `EstimatePoint`. The SDK treats a project as having one estimate: on CE that's the linked one (`project.estimate`) or, before linking, the most recent.
+  - `…/projects/<project_id>/estimates/`:
+    - GET.
+    - POST `{name, type?: points|categories, description?}`. A second estimate answers 400 with the existing one's id, and `time` is a Plane Cloud feature.
+    - PATCH updates the name or description.
+    - DELETE unlinks the project; work items lose their estimate point.
+  - `…/estimates/<estimate_id>/estimate-points/`: GET (in key order) and POST, which takes a JSON array of `{value, key?, description?}`. Values are at most 20 characters, and must be numbers for a points estimate.
+  - `…/estimate-points/<point_id>/`:
+    - PATCH.
+    - DELETE: work items using the point lose it, with an activity entry, and later keys shift down, as in CE's own view.
+  - `link` and setting a work item's `estimate_point` already worked through CE's project and work item routes.
+  - CE's cached workspace estimates list is refreshed after each change, so the web app sees it. Members and admins can write, and guests can only read.
+
 Tools for Plane Cloud/commercial features (customers, initiatives, releases, milestones, workflows, custom work item types and others) have no CE backend and still return 404.
