@@ -130,6 +130,20 @@ class AutomationExecutionStatus(models.TextChoices):
     SKIPPED = "skipped", "Skipped"
 
 
+class AgentTokenScope(models.TextChoices):
+    """Endpoint groups an agent token can be limited to (D3)."""
+
+    DEVELOPMENT = "development", "Development and agent endpoints"
+    WORK_ITEMS_READ = "work_items_read", "Read work items"
+    COMMENTS = "comments", "Read and write comments"
+
+
+class AgentAssignmentReason(models.TextChoices):
+    ASSIGNEE = "assignee", "Assigned to the agent"
+    LABEL = "label", "Agent-ready label"
+
+
 BOT_TYPE_GITHUB = "GITHUB_INTEGRATION"
+BOT_TYPE_AGENT = "INTEGRATION_AGENT"
 
 GITHUB_DOT_COM = "github.com"

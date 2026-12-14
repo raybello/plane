@@ -6,6 +6,7 @@ from django.urls import path
 
 from plane.integrations.api import (
     agent_conventions,
+    agents,
     automation,
     automations,
     development,
@@ -273,6 +274,28 @@ urlpatterns = [
         "workspaces/<str:slug>/github/agent-conventions/sync/",
         agent_conventions.WorkspaceAgentConventionsSyncEndpoint.as_view(),
         name="integrations-ws-agent-conventions-sync",
+    ),
+    # Agent members, scoped tokens and queue (D1, D3, D4)
+    path("workspaces/<str:slug>/agents/", agents.WorkspaceAgentsEndpoint.as_view(), name="integrations-ws-agents"),
+    path(
+        "workspaces/<str:slug>/agents/queue/",
+        agents.WorkspaceAgentQueueEndpoint.as_view(),
+        name="integrations-ws-agent-queue",
+    ),
+    path(
+        "workspaces/<str:slug>/agents/<uuid:pk>/",
+        agents.WorkspaceAgentDetailEndpoint.as_view(),
+        name="integrations-ws-agent",
+    ),
+    path(
+        "workspaces/<str:slug>/agents/<uuid:pk>/tokens/",
+        agents.WorkspaceAgentTokensEndpoint.as_view(),
+        name="integrations-ws-agent-tokens",
+    ),
+    path(
+        "workspaces/<str:slug>/agents/<uuid:pk>/tokens/<uuid:token_id>/",
+        agents.WorkspaceAgentTokenDetailEndpoint.as_view(),
+        name="integrations-ws-agent-token",
     ),
     # Current user
     path("users/me/github/", views.UserGitHubAccountEndpoint.as_view(), name="integrations-me-github"),

@@ -10,6 +10,8 @@ from rest_framework.response import Response
 
 from plane.api.views.base import BaseAPIView
 from plane.db.models import Issue
+from plane.integrations.agents.tokens import project_scope_denial
+from plane.integrations.api.agents_public import urlpatterns as agent_urlpatterns
 from plane.integrations.api.development import PR_URL_RE, project_role, serialize_link
 from plane.integrations.api.views import ADMIN, MEMBER, workspace_role
 from plane.integrations.conf import is_github_integration_enabled
@@ -117,6 +119,9 @@ class _WorkItemDevelopmentPublicBase(BaseAPIView):
         )
         if issue is None:
             return None, Response({"error": "Work item not found."}, status=status.HTTP_404_NOT_FOUND)
+        scope_error = project_scope_denial(request, issue.project_id)
+        if scope_error:
+            return None, Response({"error": scope_error}, status=status.HTTP_403_FORBIDDEN)
         role = project_role(request.user, issue)
         effective_role = role if role is not None else (ADMIN if ws_role == ADMIN else None)
         if effective_role is None:
@@ -362,6 +367,7 @@ urlpatterns = [
         WorkItemBranchNamePublicAPIEndpoint.as_view(http_method_names=["get"]),
         name="public-work-item-development-branch-name",
     ),
+    *agent_urlpatterns,
 ]
 
 # Agent conventions block (E1), API-key auth.

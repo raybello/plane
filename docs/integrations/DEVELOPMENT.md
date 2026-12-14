@@ -19,6 +19,11 @@ Backend code lives in `apps/api/plane/integrations/` (Django app label `integrat
 | `webhooks/views.py`                            | `POST /api/integrations/github/webhook/`: verify, store, enqueue, 202.                             |
 | `agents/conventions.py`, `agents/agents_md.py` | Agent conventions block (E1) and the AGENTS.md sync PR (E2); see `AGENTS.md`.                      |
 | `tasks.py`                                     | `process_webhook_delivery`: claim, dispatch, retry with backoff, dead-letter, replay.              |
+| `agents/events.py` | In-process agent event bus: `subscribe()`, `emit()`; handlers run after commit. |
+| `agents/identity.py` | `get_agent_for_login()`, `get_agent_for_user()`, `is_agent_user()`. |
+| `agents/members.py` | Agent members: create/update/deactivate an `IntegrationAgent` and its bot user. |
+| `agents/tokens.py` | Scoped agent tokens and `AgentTokenScopeMiddleware` (the only upstream hook, in `settings.MIDDLEWARE`). |
+| `agents/queue.py` | Agent queue: assignment / `agent:ready` detection, `work_item.assigned_to_agent`, `build_queue()`. |
 
 ## Event flow
 
