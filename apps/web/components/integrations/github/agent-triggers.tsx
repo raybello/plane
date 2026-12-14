@@ -734,8 +734,8 @@ function ProjectAgentTriggers(props: {
         ) : (
           <ul className="divide-y divide-subtle rounded-lg border border-subtle bg-layer-1">
             {data.map((sub) => (
-              <li key={sub.id} className="flex flex-wrap items-start justify-between gap-3 p-3 sm:p-4">
-                <div className="min-w-0 flex-1 space-y-1">
+              <li key={sub.id} className="flex flex-col gap-3 p-3 sm:flex-row sm:items-start sm:justify-between sm:p-4">
+                <div className="min-w-0 space-y-1 sm:flex-1">
                   <div className="flex flex-wrap items-center gap-2 text-body-sm-medium text-primary">
                     <span className="min-w-0 break-words">{sub.name}</span>
                     {!sub.enabled && (
@@ -752,11 +752,11 @@ function ProjectAgentTriggers(props: {
                       </span>
                     ))}
                   </div>
-                  <div className="text-body-xs-regular break-all text-tertiary">
+                  <div className="text-body-xs-regular wrap-anywhere text-tertiary">
                     {TARGET_LABELS[sub.target_type]} · {targetSummary(sub)}
                   </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
                   <label className={checkRowClassName}>
                     <input
                       type="checkbox"
