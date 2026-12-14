@@ -4,20 +4,21 @@ Backend code lives in `apps/api/plane/integrations/` (Django app label `integrat
 
 ## Layout
 
-| Path | What it does |
-|---|---|
-| `models.py` | All integration tables (`integration_*`). Hard deletes, no changes to upstream tables. |
-| `constants.py` | Enums: providers, link types, PR events, delivery states. |
-| `conf.py` | Feature flag and GitHub App credentials (InstanceConfiguration first, then env). |
-| `crypto.py` | Strict encrypt/decrypt for tokens and keys (raises instead of returning ""). |
-| `bot.py` | Per-workspace "GitHub" bot user and its project membership. |
-| `activity.py` | Writes work item activity rows (`field="github"`). |
-| `github/client.py` | REST client: app JWT, cached installation tokens, rate limits, pagination, GHES/GHE.com base URLs. |
-| `github/signature.py` | `X-Hub-Signature-256` signing and verification. |
-| `github/handlers.py` | Built-in handlers (`ping`, `meta`); feature modules are imported from here. |
-| `events/registry.py` | `@on(provider, event, action=None)` handler registry and `dispatch()`. |
-| `webhooks/views.py` | `POST /api/integrations/github/webhook/`: verify, store, enqueue, 202. |
-| `tasks.py` | `process_webhook_delivery`: claim, dispatch, retry with backoff, dead-letter, replay. |
+| Path                                           | What it does                                                                                       |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `models.py`                                    | All integration tables (`integration_*`). Hard deletes, no changes to upstream tables.             |
+| `constants.py`                                 | Enums: providers, link types, PR events, delivery states.                                          |
+| `conf.py`                                      | Feature flag and GitHub App credentials (InstanceConfiguration first, then env).                   |
+| `crypto.py`                                    | Strict encrypt/decrypt for tokens and keys (raises instead of returning "").                       |
+| `bot.py`                                       | Per-workspace "GitHub" bot user and its project membership.                                        |
+| `activity.py`                                  | Writes work item activity rows (`field="github"`).                                                 |
+| `github/client.py`                             | REST client: app JWT, cached installation tokens, rate limits, pagination, GHES/GHE.com base URLs. |
+| `github/signature.py`                          | `X-Hub-Signature-256` signing and verification.                                                    |
+| `github/handlers.py`                           | Built-in handlers (`ping`, `meta`); feature modules are imported from here.                        |
+| `events/registry.py`                           | `@on(provider, event, action=None)` handler registry and `dispatch()`.                             |
+| `webhooks/views.py`                            | `POST /api/integrations/github/webhook/`: verify, store, enqueue, 202.                             |
+| `agents/conventions.py`, `agents/agents_md.py` | Agent conventions block (E1) and the AGENTS.md sync PR (E2); see `AGENTS.md`.                      |
+| `tasks.py`                                     | `process_webhook_delivery`: claim, dispatch, retry with backoff, dead-letter, replay.              |
 
 ## Event flow
 
@@ -42,15 +43,15 @@ Put feature handlers in their own module, for example `github/pull_requests.py`,
 
 ## Configuration
 
-| Key | Notes |
-|---|---|
-| `ENABLE_GITHUB_INTEGRATION` | `1` to turn the integration on. Off by default; the webhook returns 404 while off. |
-| `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET` | From the GitHub App settings. |
-| `GITHUB_APP_PRIVATE_KEY` | PEM, or base64 of the PEM. |
-| `GITHUB_APP_WEBHOOK_SECRET` | Must match the App's webhook secret. |
-| `GITHUB_APP_HOST` | `github.com` (default), `<name>.ghe.com`, or a GHES host. |
+| Key                                                                                    | Notes                                                                              |
+| -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `ENABLE_GITHUB_INTEGRATION`                                                            | `1` to turn the integration on. Off by default; the webhook returns 404 while off. |
+| `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET` | From the GitHub App settings.                                                      |
+| `GITHUB_APP_PRIVATE_KEY`                                                               | PEM, or base64 of the PEM.                                                         |
+| `GITHUB_APP_WEBHOOK_SECRET`                                                            | Must match the App's webhook secret.                                               |
+| `GITHUB_APP_HOST`                                                                      | `github.com` (default), `<name>.ghe.com`, or a GHES host.                          |
 
-Each key is read from Instance Configuration (God Mode, PR-2) when present, otherwise from the environment. The `GITHUB_APP_` prefix keeps these separate from the GitHub *login* keys (`GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`).
+Each key is read from Instance Configuration (God Mode, PR-2) when present, otherwise from the environment. The `GITHUB_APP_` prefix keeps these separate from the GitHub _login_ keys (`GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`).
 
 ## Tests
 

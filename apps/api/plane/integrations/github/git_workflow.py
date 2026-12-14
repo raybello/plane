@@ -63,14 +63,19 @@ def branch_name(issue, user) -> str:
     template = personal_format(issue.workspace_id, user.id) or get_settings(issue.workspace_id)["branch_name_format"]
     account = IntegrationUserAccount.objects.filter(user=user).first()
     username = account.login if account else (user.display_name or user.username or "me")
-    identifier = f"{issue.project.identifier}-{issue.sequence_id}"
+    return render_branch_template(template, username, issue.project.identifier, issue.sequence_id, issue.name)
+
+
+def render_branch_template(template: str, username: str, project_identifier: str, number, title: str) -> str:
+    """Fill a branch name template; the work item ID is appended when the template leaves it out."""
+    identifier = f"{project_identifier}-{number}"
     values = {
         "username": _slug(username, 39),
         "identifier": identifier.lower(),
         "IDENTIFIER": identifier,
-        "project": issue.project.identifier.lower(),
-        "number": str(issue.sequence_id),
-        "title": _slug(issue.name),
+        "project": project_identifier.lower(),
+        "number": str(number),
+        "title": _slug(title),
     }
 
     def replace(match):

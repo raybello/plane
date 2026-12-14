@@ -209,8 +209,10 @@ export function CreateAppForm({ status }: { status: TGitHubAppStatus }) {
             onChange={(e) => setAllowBranches(e.target.checked)}
           />
           <span className="text-body-sm-regular text-primary">
-            Create branches and draft pull requests from Plane
-            <span className="block text-body-xs-regular text-tertiary">Needs write access to repository contents.</span>
+            Create branches, draft pull requests and AGENTS.md updates from Plane
+            <span className="block text-body-xs-regular text-tertiary">
+              Needs write access to repository contents. Also used to keep the agent conventions in AGENTS.md.
+            </span>
           </span>
         </label>
       </div>

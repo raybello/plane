@@ -13,6 +13,7 @@ import { cn } from "@plane/utils";
 // services
 import { githubIntegrationService } from "@/services/integrations/github-integration.service";
 // local
+import { GitHubAgentConventions } from "./agent-conventions";
 import { GitHubPullRequestAutomation } from "./automation";
 import { GitHubAutomationRules } from "./automations";
 import { GitHubInstallations } from "./installations";
@@ -30,7 +31,14 @@ const RESULT_MESSAGES: Record<string, string> = {
   "account-connected": "Your GitHub account is connected.",
 };
 
-type TIntegrationTab = "overview" | "preferences" | "automations" | "issue-sync" | "people" | "operations";
+type TIntegrationTab =
+  | "overview"
+  | "preferences"
+  | "automations"
+  | "agent-conventions"
+  | "issue-sync"
+  | "people"
+  | "operations";
 
 export function GitHubIntegrationRoot({ workspaceSlug }: { workspaceSlug: string }) {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -58,6 +66,7 @@ export function GitHubIntegrationRoot({ workspaceSlug }: { workspaceSlug: string
     if (hasInstallations) {
       items.push({ id: "preferences", label: "Preferences" });
       items.push({ id: "automations", label: "Automations" });
+      items.push({ id: "agent-conventions", label: "Agent conventions" });
       if (isAdmin) {
         items.push({ id: "issue-sync", label: "Issue sync" });
         items.push({ id: "people", label: "People" });
@@ -178,6 +187,10 @@ export function GitHubIntegrationRoot({ workspaceSlug }: { workspaceSlug: string
             <GitHubPullRequestAutomation workspaceSlug={workspaceSlug} />
             <GitHubAutomationRules workspaceSlug={workspaceSlug} />
           </>
+        )}
+
+        {activeTab === "agent-conventions" && data.installations.length > 0 && (
+          <GitHubAgentConventions workspaceSlug={workspaceSlug} />
         )}
 
         {activeTab === "issue-sync" && data.is_admin && data.installations.length > 0 && (

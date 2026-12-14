@@ -363,3 +363,8 @@ urlpatterns = [
         name="public-work-item-development-branch-name",
     ),
 ]
+
+# Agent conventions block (E1), API-key auth.
+from plane.integrations.api.agent_conventions import public_urlpatterns as agent_conventions_patterns  # noqa: E402
+
+urlpatterns += agent_conventions_patterns
