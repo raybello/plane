@@ -26,7 +26,7 @@ const STATE_OPTIONS = [
 ] as const;
 
 const controlClassName =
-  "h-8 min-w-0 rounded-md border border-subtle bg-layer-2 px-2.5 text-body-xs-regular text-primary placeholder:text-placeholder focus:border-accent-strong focus:outline-none";
+  "h-8 min-w-0 rounded-md border border-subtle bg-layer-2 px-2.5 text-[16px] text-primary sm:text-body-xs-regular placeholder:text-placeholder focus:border-accent-strong focus:outline-none";
 
 function FilterChip({ label, onRemove }: { label: string; onRemove: () => void }) {
   return (
