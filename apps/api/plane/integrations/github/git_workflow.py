@@ -89,13 +89,18 @@ def render_branch_template(template: str, username: str, project_identifier: str
     return name
 
 
-def on_branch_copied(issue, user) -> Dict[str, bool]:
-    """Optionally start the work item and assign the person who copied its branch name."""
+def on_branch_copied(issue, user, *, start: Optional[bool] = None, assign: Optional[bool] = None) -> Dict[str, bool]:
+    """Optionally start the work item and assign the person who copied its branch name.
+
+    `start` / `assign` override the workspace settings (start_work always passes them).
+    """
     prefs = get_settings(issue.workspace_id)
+    start = prefs["start_on_branch_copy"] if start is None else start
+    assign = prefs["assign_on_branch_copy"] if assign is None else assign
     result = {"started": False, "assigned": False}
-    if prefs["assign_on_branch_copy"]:
+    if assign:
         result["assigned"] = assign_if_unassigned(issue, user, user)
-    if prefs["start_on_branch_copy"] and (issue.state is None or issue.state.group in BEFORE_STARTED):
+    if start and (issue.state is None or issue.state.group in BEFORE_STARTED):
         result["started"] = set_state(issue, first_state(issue.project_id, "started"), user)
     return result
 

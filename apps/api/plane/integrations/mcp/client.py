@@ -9,7 +9,7 @@ import os
 import urllib.error
 import urllib.parse
 import urllib.request
-from typing import Any, Callable, Dict, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 
 class PlaneAPIError(Exception):
@@ -82,26 +82,34 @@ class PlaneDevelopmentClient:
         if status_code >= 400:
             if isinstance(parsed, dict):
                 message = str(parsed.get("error") or parsed.get("detail") or f"Plane API error ({status_code})")
+                suggestions = [str(item) for item in parsed.get("suggestions") or []]
+                if suggestions and "Did you mean" not in message:
+                    message += f" Suggestions: {', '.join(suggestions)}."
             else:
                 message = str(parsed or f"Plane API error ({status_code})")
             raise PlaneAPIError(status_code, message, payload=parsed)
         return parsed
 
     @staticmethod
-    def _work_item_prefix(workspace_slug: str, project_id: str, work_item_id: str) -> str:
+    def _work_item_prefix(workspace_slug: str, project_id: Optional[str], work_item_id: str) -> str:
+        """UUID route when project_id is given, else the identifier route (work_item_id is KEY-123 or a UUID)."""
         slug = urllib.parse.quote(workspace_slug.strip(), safe="")
-        pid = urllib.parse.quote(project_id.strip(), safe="")
         wid = urllib.parse.quote(work_item_id.strip(), safe="")
+        if not project_id:
+            return f"/api/v1/workspaces/{slug}/work-items/{wid}/development"
+        pid = urllib.parse.quote(project_id.strip(), safe="")
         return f"/api/v1/workspaces/{slug}/projects/{pid}/work-items/{wid}/development"
 
-    def list_development_items(self, workspace_slug: str, project_id: str, work_item_id: str) -> Dict[str, Any]:
+    def list_development_items(
+        self, workspace_slug: str, project_id: Optional[str], work_item_id: str
+    ) -> Dict[str, Any]:
         prefix = self._work_item_prefix(workspace_slug, project_id, work_item_id)
         return self._request("GET", f"{prefix}/")
 
     def link_pr(
         self,
         workspace_slug: str,
-        project_id: str,
+        project_id: Optional[str],
         work_item_id: str,
         *,
         url: Optional[str] = None,
@@ -123,11 +131,44 @@ class PlaneDevelopmentClient:
             body["kind"] = "branch"
         return self._request("POST", f"{prefix}/links/", payload=body)
 
-    def unlink_development_item(self, workspace_slug: str, project_id: str, work_item_id: str, link_id: str) -> None:
+    def unlink_development_item(
+        self, workspace_slug: str, project_id: Optional[str], work_item_id: str, link_id: str
+    ) -> None:
         prefix = self._work_item_prefix(workspace_slug, project_id, work_item_id)
         lid = urllib.parse.quote(link_id.strip(), safe="")
         self._request("DELETE", f"{prefix}/links/{lid}/")
 
-    def get_branch_name(self, workspace_slug: str, project_id: str, work_item_id: str) -> Dict[str, Any]:
+    def get_branch_name(self, workspace_slug: str, project_id: Optional[str], work_item_id: str) -> Dict[str, Any]:
         prefix = self._work_item_prefix(workspace_slug, project_id, work_item_id)
         return self._request("GET", f"{prefix}/branch-name/")
+
+    # --- agent endpoints (AGENT_PLAN B1-B3); work_item is KEY-123 or a UUID ---------------------------
+
+    def get_work_context(
+        self,
+        workspace_slug: str,
+        work_item: str,
+        *,
+        sections: Optional[List[str]] = None,
+        max_chars: Optional[int] = None,
+        review_comments: Optional[bool] = None,
+    ) -> Dict[str, Any]:
+        slug = urllib.parse.quote(workspace_slug.strip(), safe="")
+        wid = urllib.parse.quote(work_item.strip(), safe="")
+        query: Dict[str, str] = {}
+        if sections:
+            query["sections"] = ",".join(sections)
+        if max_chars is not None:
+            query["max_chars"] = str(int(max_chars))
+        if review_comments is not None:
+            query["review_comments"] = "true" if review_comments else "false"
+        suffix = f"?{urllib.parse.urlencode(query)}" if query else ""
+        return self._request("GET", f"/api/v1/workspaces/{slug}/work-items/{wid}/context/{suffix}")
+
+    def preview_links(self, workspace_slug: str, payload: Dict[str, Any]) -> Dict[str, Any]:
+        slug = urllib.parse.quote(workspace_slug.strip(), safe="")
+        return self._request("POST", f"/api/v1/workspaces/{slug}/development/preview-links/", payload=payload)
+
+    def start_work(self, workspace_slug: str, work_item: str, payload: Dict[str, Any]) -> Dict[str, Any]:
+        prefix = self._work_item_prefix(workspace_slug, None, work_item)
+        return self._request("POST", f"{prefix}/start/", payload=payload)

@@ -119,6 +119,33 @@ def upsert_pull_request(repository: IntegrationRepository, pr: Dict[str, Any]) -
     return entity, True
 
 
+def upsert_branch(repository: IntegrationRepository, ref: str, *, author_login: str = "") -> ExternalEntity:
+    installation = repository.installation
+    defaults = {
+        "workspace_id": repository.workspace_id,
+        "title": ref,
+        "url": f"{repository.html_url}/tree/{ref}"
+        if repository.html_url
+        else branch_url_for(
+            installation.host,
+            repository.full_name,
+            ref,
+            web_base_url=installation.resolved_web_base_url,
+        ),
+        "state": "active",
+    }
+    if author_login:
+        defaults["author_login"] = author_login
+    entity, _ = ExternalEntity.objects.update_or_create(
+        provider=installation.provider,
+        repository=repository,
+        kind=EntityKind.BRANCH,
+        external_id=ref,
+        defaults=defaults,
+    )
+    return entity
+
+
 def link_pull_request(ctx: EventContext, entity: ExternalEntity, pr: Dict[str, Any]) -> LinkChanges:
     installation = ctx.installation
     parser = parser_for(installation.workspace)
@@ -176,26 +203,7 @@ def handle_branch_created(ctx: EventContext):
         return "no-repository"
     ref = ctx.payload.get("ref") or ""
     sender = ctx.payload.get("sender") or {}
-    entity, _ = ExternalEntity.objects.update_or_create(
-        provider=ctx.installation.provider,
-        repository=repository,
-        kind=EntityKind.BRANCH,
-        external_id=ref,
-        defaults={
-            "workspace_id": repository.workspace_id,
-            "title": ref,
-            "url": f"{repository.html_url}/tree/{ref}"
-            if repository.html_url
-            else branch_url_for(
-                ctx.installation.host,
-                repository.full_name,
-                ref,
-                web_base_url=ctx.installation.resolved_web_base_url,
-            ),
-            "state": "active",
-            "author_login": sender.get("login", ""),
-        },
-    )
+    entity = upsert_branch(repository, ref, author_login=sender.get("login", ""))
     parser = parser_for(ctx.installation.workspace)
     result = parser.parse_pull_request(branch=ref)
     author = find_plane_user(

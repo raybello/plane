@@ -2,7 +2,11 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # See the LICENSE file for details.
 
-"""Public REST API (/api/v1/) endpoints for GitHub development links and branch names (F8.1)."""
+"""Public REST API (/api/v1/) endpoints for GitHub development links and branch names (F8.1).
+
+Each work item route exists twice: by UUID (`projects/<project_id>/work-items/<uuid>/…`) and by
+identifier (`work-items/<KEY-123>/…`, AGENT_PLAN A1). The identifier routes also accept a UUID.
+"""
 
 from django.urls import path
 from rest_framework import status
@@ -10,7 +14,10 @@ from rest_framework.response import Response
 
 from plane.api.views.base import BaseAPIView
 from plane.db.models import Issue
+from plane.integrations.agents.access import AccessDenied, work_item_for
+from plane.integrations.agents.resolve import WorkItemNotFound
 from plane.integrations.agents.tokens import project_scope_denial
+from plane.integrations.api.agent_tools import urlpatterns as agent_tool_urlpatterns
 from plane.integrations.api.agents_public import urlpatterns as agent_urlpatterns
 from plane.integrations.api.development import PR_URL_RE, project_role, serialize_link
 from plane.integrations.api.views import ADMIN, MEMBER, workspace_role
@@ -346,6 +353,52 @@ class WorkItemBranchNamePublicAPIEndpoint(_WorkItemDevelopmentPublicBase):
         )
 
 
+# --- identifier routes (AGENT_PLAN A1) -------------------------------------------------------------
+
+
+class _IdentifierRouteMixin:
+    """Resolve the work item from `work-items/<KEY-123>/` instead of a project and UUID."""
+
+    def _resolve_issue(self, request, slug, project_id, work_item_id, *, require_write: bool = False):
+        # On identifier routes project_id is None and work_item_id holds KEY-123 (or a UUID).
+        try:
+            return work_item_for(request.user, slug, work_item_id, write=require_write, request=request), None
+        except WorkItemNotFound as exc:
+            return None, Response(exc.as_dict(), status=status.HTTP_404_NOT_FOUND)
+        except AccessDenied as exc:
+            return None, Response({"error": exc.message}, status=exc.status)
+
+
+class WorkItemDevelopmentByIdentifierAPIEndpoint(_IdentifierRouteMixin, WorkItemDevelopmentPublicAPIEndpoint):
+    """GET /api/v1/workspaces/<slug>/work-items/<KEY-123>/development/"""
+
+    def get(self, request, slug, work_item):
+        return super().get(request, slug, None, work_item)
+
+
+class WorkItemDevelopmentLinksByIdentifierAPIEndpoint(_IdentifierRouteMixin, WorkItemDevelopmentLinksPublicAPIEndpoint):
+    """POST /api/v1/workspaces/<slug>/work-items/<KEY-123>/development/links/"""
+
+    def post(self, request, slug, work_item):
+        return super().post(request, slug, None, work_item)
+
+
+class WorkItemDevelopmentLinkDetailByIdentifierAPIEndpoint(
+    _IdentifierRouteMixin, WorkItemDevelopmentLinkDetailPublicAPIEndpoint
+):
+    """DELETE /api/v1/workspaces/<slug>/work-items/<KEY-123>/development/links/<link_id>/"""
+
+    def delete(self, request, slug, work_item, link_id):
+        return super().delete(request, slug, None, work_item, link_id)
+
+
+class WorkItemBranchNameByIdentifierAPIEndpoint(_IdentifierRouteMixin, WorkItemBranchNamePublicAPIEndpoint):
+    """GET /api/v1/workspaces/<slug>/work-items/<KEY-123>/development/branch-name/"""
+
+    def get(self, request, slug, work_item):
+        return super().get(request, slug, None, work_item)
+
+
 urlpatterns = [
     path(
         "workspaces/<str:slug>/projects/<uuid:project_id>/work-items/<uuid:work_item_id>/development/",
@@ -367,7 +420,28 @@ urlpatterns = [
         WorkItemBranchNamePublicAPIEndpoint.as_view(http_method_names=["get"]),
         name="public-work-item-development-branch-name",
     ),
+    path(
+        "workspaces/<str:slug>/work-items/<str:work_item>/development/",
+        WorkItemDevelopmentByIdentifierAPIEndpoint.as_view(http_method_names=["get"]),
+        name="public-work-item-development-by-identifier",
+    ),
+    path(
+        "workspaces/<str:slug>/work-items/<str:work_item>/development/links/",
+        WorkItemDevelopmentLinksByIdentifierAPIEndpoint.as_view(http_method_names=["post"]),
+        name="public-work-item-development-links-by-identifier",
+    ),
+    path(
+        "workspaces/<str:slug>/work-items/<str:work_item>/development/links/<uuid:link_id>/",
+        WorkItemDevelopmentLinkDetailByIdentifierAPIEndpoint.as_view(http_method_names=["delete"]),
+        name="public-work-item-development-link-detail-by-identifier",
+    ),
+    path(
+        "workspaces/<str:slug>/work-items/<str:work_item>/development/branch-name/",
+        WorkItemBranchNameByIdentifierAPIEndpoint.as_view(http_method_names=["get"]),
+        name="public-work-item-development-branch-name-by-identifier",
+    ),
     *agent_urlpatterns,
+    *agent_tool_urlpatterns,
 ]
 
 # Agent conventions block (E1), API-key auth.
