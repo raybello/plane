@@ -6,7 +6,7 @@
 
 from django.urls import path
 
-from plane.integrations.compat import pages, relations, worklogs
+from plane.integrations.compat import estimates, pages, relations, worklogs
 
 WORK_ITEM = "workspaces/<str:slug>/projects/<uuid:project_id>/work-items/<uuid:work_item_id>"
 
@@ -91,5 +91,21 @@ urlpatterns = [
         "workspaces/<str:slug>/pages/<str:page_id>/archive/",
         pages.WorkspacePagesAPIEndpoint.as_view(),
         name="compat-workspace-page-archive",
+    ),
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/estimates/",
+        estimates.ProjectEstimateAPIEndpoint.as_view(http_method_names=["get", "post", "patch", "delete"]),
+        name="compat-project-estimate",
+    ),
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/estimates/<uuid:estimate_id>/estimate-points/",
+        estimates.EstimatePointsAPIEndpoint.as_view(http_method_names=["get", "post"]),
+        name="compat-estimate-points",
+    ),
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/estimates/<uuid:estimate_id>/estimate-points/"
+        "<uuid:estimate_point_id>/",
+        estimates.EstimatePointDetailAPIEndpoint.as_view(http_method_names=["patch", "delete"]),
+        name="compat-estimate-point-detail",
     ),
 ]
