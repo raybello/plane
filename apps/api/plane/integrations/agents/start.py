@@ -11,6 +11,7 @@ It is idempotent: calling it again returns the same branch name, the existing br
 from typing import Any, Dict, List, Optional
 
 from plane.db.models import Issue, IssueAssignee
+from plane.integrations.agents.identity import get_agent_for_user
 from plane.integrations.conf import is_github_integration_enabled
 from plane.integrations.github.client import GitHubClient
 from plane.integrations.github.errors import GitHubError, GitHubNotFound
@@ -122,6 +123,16 @@ def _pr_summary(entity, created: bool) -> Dict[str, Any]:
     }
 
 
+def _draft_body(key: str, user) -> str:
+    """The draft PR's description. An agent's draft carries its Plane-Agent trailer, since the GitHub App
+    opens the PR on its behalf (D2 attribution)."""
+    body = f"Plane: closes {key}"
+    agent = get_agent_for_user(user)
+    if agent is not None:
+        body += f"\nPlane-Agent: {agent.slug}"
+    return body
+
+
 def start_work(
     issue,
     user,
@@ -190,7 +201,7 @@ def start_work(
                             name,
                             base,
                             title=f"{key} {issue.name}"[:250],
-                            body=f"Plane: closes {key}",
+                            body=_draft_body(key, user),
                         )
                     else:
                         payload = found["payload"]

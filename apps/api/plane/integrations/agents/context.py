@@ -16,6 +16,7 @@ import re
 from typing import Any, Dict, List, Optional, Set
 
 from plane.db.models import CycleIssue, Issue, IssueAssignee, IssueComment, IssueLabel, IssueRelation, ModuleIssue
+from plane.integrations.agents.attribution import describe as describe_attribution
 from plane.integrations.conf import is_github_integration_enabled
 from plane.integrations.constants import EntityKind
 from plane.integrations.github.client import GitHubClient
@@ -300,6 +301,7 @@ def _development(issue, user, warnings: List[str], review_threads: bool) -> Dict
                 "head_ref": data.get("head_ref", ""),
                 "base_ref": data.get("base_ref", ""),
                 "author_login": entity.author_login,
+                "agent": describe_attribution(entity),
                 "checks": _checks(data),
                 "reviews": _reviews(data),
                 "previews": [{"name": p.get("name"), "url": p.get("url")} for p in active_previews(entity)],
@@ -316,7 +318,13 @@ def _development(issue, user, warnings: List[str], review_threads: bool) -> Dict
             branches.append({"name": entity.external_id, "repository": repository, "url": entity.url})
         elif entity.kind == EntityKind.COMMIT and len(commits) < MAX_COMMITS:
             commits.append(
-                {"sha": entity.external_id[:12], "repository": repository, "url": entity.url, "title": entity.title}
+                {
+                    "sha": entity.external_id[:12],
+                    "repository": repository,
+                    "url": entity.url,
+                    "title": entity.title,
+                    "agent": describe_attribution(entity),
+                }
             )
     return {
         "enabled": True,

@@ -27,6 +27,7 @@ from plane.integrations.github.client import GitHubClient
 from plane.integrations.github.errors import GitHubError, GitHubNotFound
 from plane.integrations.github.git_workflow import branch_name, personal_format
 from plane.integrations.github.linkback import sync_linkback
+from plane.integrations.agents.attribution import describe as describe_attribution
 from plane.integrations.github.pull_requests import upsert_pull_request
 from plane.integrations.github.previews import active_previews
 from plane.integrations.linking.service import link_manually, unlink_manually
@@ -56,6 +57,7 @@ def _serialize_pr(link: WorkItemExternalLink) -> dict:
         "url": entity.url,
         "state": entity.state,
         "author_login": entity.author_login,
+        "agent": describe_attribution(entity),
         "head_ref": data.get("head_ref", ""),
         "base_ref": data.get("base_ref", ""),
         "draft": bool(data.get("draft", False)),
@@ -86,6 +88,7 @@ def _serialize_branch(link: WorkItemExternalLink) -> dict:
         "url": entity.url,
         "state": entity.state,
         "author_login": entity.author_login,
+        "agent": describe_attribution(entity),
         "updated_at": entity.external_updated_at or entity.updated_at,
     }
 
@@ -105,6 +108,7 @@ def _serialize_commit(link: WorkItemExternalLink) -> dict:
         "branch": data.get("branch", ""),
         "url": entity.url,
         "author_login": entity.author_login,
+        "agent": describe_attribution(entity),
         "updated_at": entity.external_updated_at or entity.updated_at,
     }
 

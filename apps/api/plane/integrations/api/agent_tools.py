@@ -80,7 +80,7 @@ class WorkItemContextAPIEndpoint(_AgentAPIView):
 class PreviewLinksAPIEndpoint(_AgentAPIView):
     """POST …/development/preview-links/
 
-    {branch?, title?, body?, commits?, repository?, number?, base_branch?, draft?}
+    {branch?, title?, body?, commits?, repository?, number?, base_branch?, draft?, author?}
     """
 
     def post(self, request, slug):
@@ -117,6 +117,7 @@ class PreviewLinksAPIEndpoint(_AgentAPIView):
             base_branch=str(data.get("base_branch") or ""),
             draft=_bool(data.get("draft"), False),
             project_ids=set(scope.project_ids or []) if scope is not None else None,
+            author=str(data.get("author") or "")[:100],
             **fields,
         )
         return Response(result)

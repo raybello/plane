@@ -12,6 +12,7 @@ import logging
 import re
 from typing import List, Optional
 
+from plane.integrations.agents.attribution import actor_for
 from plane.integrations.automation.engine import STAGE, apply_event
 from plane.integrations.constants import EntityKind, PREvent, Provider
 from plane.integrations.events.registry import EventContext, on
@@ -45,8 +46,9 @@ def event_for_state(entity: ExternalEntity) -> str:
     return entity.data.get("last_event") or PREvent.OPENED
 
 
-def _bot(ctx: EventContext):
-    return ctx.installation.bot_user
+def _bot(ctx: EventContext, entity: Optional[ExternalEntity] = None):
+    """The actor for automation: an agent's PR moves items as the agent's bot user (D2), others as GitHub."""
+    return actor_for(entity, ctx.installation.bot_user)
 
 
 def check_ready_to_merge(ctx: EventContext, entity: ExternalEntity, client: Optional[GitHubClient] = None) -> bool:
@@ -61,7 +63,7 @@ def check_ready_to_merge(ctx: EventContext, entity: ExternalEntity, client: Opti
         return False
     entity, _ = upsert_pull_request(entity.repository, pr)
     if pr.get("mergeable_state") in READY_STATES and not pr.get("draft"):
-        if apply_event(entity, PREvent.READY_TO_MERGE, _bot(ctx)):
+        if apply_event(entity, PREvent.READY_TO_MERGE, _bot(ctx, entity)):
             entity.refresh_from_db()
             sync_linkback(entity, client)
         return True
@@ -86,20 +88,20 @@ def automate_pull_request(ctx: EventContext):
     moved: List = []
 
     if action == "opened":
-        moved += apply_event(entity, PREvent.DRAFT_OPENED if pr.get("draft") else PREvent.OPENED, _bot(ctx))
+        moved += apply_event(entity, PREvent.DRAFT_OPENED if pr.get("draft") else PREvent.OPENED, _bot(ctx, entity))
     elif action == "closed":
         merged = bool(pr.get("merged")) or externally_merged(ctx, pr)
         if merged and entity.state != "merged":
             entity.state = "merged"
             entity.save(update_fields=["state", "updated_at"])
-        moved += apply_event(entity, PREvent.MERGED if merged else PREvent.CLOSED, _bot(ctx))
+        moved += apply_event(entity, PREvent.MERGED if merged else PREvent.CLOSED, _bot(ctx, entity))
     elif action in PR_ACTION_EVENTS:
-        moved += apply_event(entity, PR_ACTION_EVENTS[action], _bot(ctx))
+        moved += apply_event(entity, PR_ACTION_EVENTS[action], _bot(ctx, entity))
 
     # Links added by this event (e.g. an edited description) catch up with the PR's current stage.
     changes = ctx.shared.get("link_changes")
     if changes and changes.created and action not in ("opened", "closed"):
-        moved += apply_event(entity, event_for_state(entity), _bot(ctx), links=changes.created)
+        moved += apply_event(entity, event_for_state(entity), _bot(ctx, entity), links=changes.created)
     return {"moved": moved}
 
 
@@ -147,10 +149,10 @@ def automate_review(ctx: EventContext):
         return "recorded"
     moved = []
     if state == "APPROVED":
-        moved += apply_event(entity, PREvent.APPROVED, _bot(ctx))
+        moved += apply_event(entity, PREvent.APPROVED, _bot(ctx, entity))
         check_ready_to_merge(ctx, entity)
     elif state == "CHANGES_REQUESTED":
-        moved += apply_event(entity, PREvent.CHANGES_REQUESTED, _bot(ctx))
+        moved += apply_event(entity, PREvent.CHANGES_REQUESTED, _bot(ctx, entity))
     if moved:
         entity.refresh_from_db()
         sync_linkback(entity, GitHubClient.for_installation(ctx.installation))
@@ -214,5 +216,5 @@ def automate_merge_group(ctx: EventContext):
     queued = ctx.action == "checks_requested"
     entity.data = {**entity.data, "in_merge_queue": queued}
     ExternalEntity.objects.filter(pk=entity.pk).update(data=entity.data)
-    moved = apply_event(entity, PREvent.READY_TO_MERGE, _bot(ctx)) if queued else []
+    moved = apply_event(entity, PREvent.READY_TO_MERGE, _bot(ctx, entity)) if queued else []
     return {"queued": queued, "moved": moved}

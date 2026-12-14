@@ -176,6 +176,7 @@ def _serialize_pull_request(link) -> dict:
         "draft": bool(data.get("draft", False)),
         "merged_at": data.get("merged_at"),
         "author_login": entity.author_login,
+        "agent": data.get("agent") if isinstance(data.get("agent"), dict) else None,
         "checks": data.get("checks"),
         "reviews": data.get("reviews") or {},
         "updated_at": entity.external_updated_at or entity.updated_at,
