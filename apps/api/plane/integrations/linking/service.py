@@ -11,13 +11,13 @@ manual unlinks (made in Plane) are never overridden by text.
 """
 
 from dataclasses import dataclass, field
-from typing import Iterable, List, Optional, Set
+from typing import Dict, Iterable, List, Optional, Tuple
 
 from django.db import transaction
 
 from plane.integrations.activity import record_integration_activity
 from plane.integrations.constants import EntityKind, LinkSource, LinkType
-from plane.integrations.linking.parser import ParseResult, ReferenceParser
+from plane.integrations.linking.parser import ParseResult, Reference, ReferenceParser
 from plane.integrations.models import ExternalEntity, WorkItemExternalLink
 from plane.integrations.outgoing import PR_LINKED, PR_UNLINKED, emit_pull_request_event
 from plane.integrations.preferences import get_settings
@@ -87,6 +87,89 @@ def _activity(issue, verb: str, entity: ExternalEntity, actor, link_type: Option
     )
 
 
+@dataclass
+class LinkPlan:
+    """What reconciling a parse result against an entity's current links would do (no writes).
+
+    `reconcile_links` applies a plan; `agents.preview` reports one, so both share these rules.
+    """
+
+    create: List[Tuple[object, Reference]] = field(default_factory=list)  # (issue, ref): new link
+    enable: List[Tuple[WorkItemExternalLink, Reference]] = field(default_factory=list)  # text skip lifted
+    update: List[Tuple[WorkItemExternalLink, Reference]] = field(default_factory=list)  # type/source changed
+    keep: List[Tuple[WorkItemExternalLink, Reference]] = field(default_factory=list)  # already as desired
+    manual: List[Tuple[WorkItemExternalLink, Reference]] = field(default_factory=list)  # manual link wins
+    blocked: List[Tuple[WorkItemExternalLink, Reference]] = field(default_factory=list)  # manually unlinked
+    skip_new: List[object] = field(default_factory=list)  # issue: new skipped row
+    skip_existing: List[WorkItemExternalLink] = field(default_factory=list)  # active link switched off
+    remove: List[WorkItemExternalLink] = field(default_factory=list)  # text stopped mentioning it
+    missing: List[Reference] = field(default_factory=list)  # referenced, but no such live work item
+    missing_skips: List[str] = field(default_factory=list)
+
+
+def plan_links(
+    result: ParseResult,
+    *,
+    issues: Dict[str, object],
+    existing: Dict[str, WorkItemExternalLink],
+    sources: Iterable[str],
+) -> LinkPlan:
+    """Decide how `existing` links (by "KEY-1") must change to match `result`. Pure: no queries, no writes."""
+    sources = set(sources)
+    desired = result.by_key()
+    plan = LinkPlan()
+
+    for key in sorted(result.skipped):
+        issue = issues.get(key)
+        if issue is None:
+            plan.missing_skips.append(key)
+            continue
+        link = existing.get(key)
+        if link is None:
+            plan.skip_new.append(issue)
+        elif not link.is_skipped:
+            plan.skip_existing.append(link)
+
+    for key, ref in desired.items():
+        issue = issues.get(key)
+        if issue is None:
+            plan.missing.append(ref)
+            continue
+        link = existing.get(key)
+        if link is None:
+            plan.create.append((issue, ref))
+        elif link.is_skipped:
+            # A text skip ends when the text stops saying skip; a manual unlink stays.
+            if (link.metadata or {}).get("skip_reason") == SKIP_TEXT:
+                plan.enable.append((link, ref))
+            else:
+                plan.blocked.append((link, ref))
+        elif link.source == LinkSource.MANUAL:
+            plan.manual.append((link, ref))
+        elif (link.link_type, link.source) != (ref.link_type, ref.source):
+            plan.update.append((link, ref))
+        else:
+            plan.keep.append((link, ref))
+
+    # Text no longer mentions it: unlink (text-derived links only).
+    for key, link in existing.items():
+        if key in desired or key in result.skipped or link.is_skipped:
+            continue
+        if link.source not in sources:
+            continue
+        plan.remove.append(link)
+    return plan
+
+
+def existing_links(entity: Optional[ExternalEntity], *, lock: bool = False) -> Dict[str, WorkItemExternalLink]:
+    if entity is None or entity.pk is None:
+        return {}
+    queryset = WorkItemExternalLink.objects.filter(entity=entity).select_related("issue__project", "issue__workspace")
+    if lock:
+        queryset = queryset.select_for_update()
+    return {work_item_key(link.issue): link for link in queryset}
+
+
 def reconcile_links(
     entity: ExternalEntity,
     result: ParseResult,
@@ -96,76 +179,47 @@ def reconcile_links(
     author=None,
 ) -> LinkChanges:
     """Make `entity`'s text-derived links match `result`."""
-    sources: Set[str] = set(sources)
     workspace_id = entity.workspace_id
-    desired = result.by_key()
-    issues = resolve_work_items(workspace_id, set(desired) | result.skipped)
+    issues = resolve_work_items(workspace_id, set(result.by_key()) | result.skipped)
     changes = LinkChanges()
     auto_assign = get_settings(workspace_id)["auto_assign_author"]
 
     with transaction.atomic():
-        existing = {
-            work_item_key(link.issue): link
-            for link in WorkItemExternalLink.objects.select_for_update()
-            .filter(entity=entity)
-            .select_related("issue__project", "issue__workspace")
-        }
+        plan = plan_links(result, issues=issues, existing=existing_links(entity, lock=True), sources=sources)
 
         # Skipped in the text: switch the link off (and keep it off).
-        for key in result.skipped:
-            issue = issues.get(key)
-            if issue is None:
-                continue
-            link = existing.get(key)
-            if link is None:
-                WorkItemExternalLink.objects.create(
-                    issue=issue,
-                    entity=entity,
-                    link_type=LinkType.RELATES,
-                    source=LinkSource.BODY,
-                    is_skipped=True,
-                    metadata={"skip_reason": SKIP_TEXT},
-                )
-            elif not link.is_skipped:
-                link.is_skipped = True
-                link.metadata = {**link.metadata, "skip_reason": SKIP_TEXT}
-                link.save(update_fields=["is_skipped", "metadata", "updated_at"])
-                changes.removed.append(link)
+        for issue in plan.skip_new:
+            WorkItemExternalLink.objects.create(
+                issue=issue,
+                entity=entity,
+                link_type=LinkType.RELATES,
+                source=LinkSource.BODY,
+                is_skipped=True,
+                metadata={"skip_reason": SKIP_TEXT},
+            )
+        for link in plan.skip_existing:
+            link.is_skipped = True
+            link.metadata = {**link.metadata, "skip_reason": SKIP_TEXT}
+            link.save(update_fields=["is_skipped", "metadata", "updated_at"])
+            changes.removed.append(link)
 
-        for key, ref in desired.items():
-            issue = issues.get(key)
-            if issue is None:
-                continue
-            link = existing.get(key)
-            if link is None:
-                link = WorkItemExternalLink.objects.create(
-                    issue=issue, entity=entity, link_type=ref.link_type, source=ref.source
-                )
-                changes.created.append(link)
-                continue
-            if link.is_skipped:
-                # A text skip ends when the text stops saying skip; a manual unlink stays.
-                if link.metadata.get("skip_reason") != SKIP_TEXT:
-                    continue
-                link.is_skipped = False
-                link.metadata = {key_: v for key_, v in link.metadata.items() if key_ != "skip_reason"}
-                link.link_type, link.source = ref.link_type, ref.source
-                link.save(update_fields=["is_skipped", "metadata", "link_type", "source", "updated_at"])
-                changes.created.append(link)
-                continue
-            if link.source == LinkSource.MANUAL:
-                continue
-            if (link.link_type, link.source) != (ref.link_type, ref.source):
-                link.link_type, link.source = ref.link_type, ref.source
-                link.save(update_fields=["link_type", "source", "updated_at"])
-                changes.updated.append(link)
+        for issue, ref in plan.create:
+            link = WorkItemExternalLink.objects.create(
+                issue=issue, entity=entity, link_type=ref.link_type, source=ref.source
+            )
+            changes.created.append(link)
+        for link, ref in plan.enable:
+            link.is_skipped = False
+            link.metadata = {key_: v for key_, v in link.metadata.items() if key_ != "skip_reason"}
+            link.link_type, link.source = ref.link_type, ref.source
+            link.save(update_fields=["is_skipped", "metadata", "link_type", "source", "updated_at"])
+            changes.created.append(link)
+        for link, ref in plan.update:
+            link.link_type, link.source = ref.link_type, ref.source
+            link.save(update_fields=["link_type", "source", "updated_at"])
+            changes.updated.append(link)
 
-        # Text no longer mentions it: unlink (text-derived links only).
-        for key, link in existing.items():
-            if key in desired or key in result.skipped or link.is_skipped:
-                continue
-            if link.source not in sources:
-                continue
+        for link in plan.remove:
             link.delete()
             changes.removed.append(link)
 

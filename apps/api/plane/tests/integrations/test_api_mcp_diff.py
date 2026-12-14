@@ -375,8 +375,8 @@ class TestMCPTools:
 
         listed = server.handle_message({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
         tool_names = [t["name"] for t in listed["result"]["tools"]]
-        assert tool_names == ["list_development_items", "link_pr", "get_branch_name"]
-        assert len(TOOL_DEFINITIONS) == 3
+        assert tool_names[:3] == ["list_development_items", "link_pr", "get_branch_name"]
+        assert set(tool_names) == {t["name"] for t in TOOL_DEFINITIONS}
 
         ok = server.handle_message(
             {
@@ -445,7 +445,7 @@ class TestMCPTools:
 
         api, _ = self._stub_client(lambda *a: (200, json.dumps({"branch_name": "x/sbx-1"}).encode()))
         register_with_fastmcp(FakeFastMCP(), client=api)
-        assert set(registered) == {"list_development_items", "link_pr", "get_branch_name"}
+        assert set(registered) == {t["name"] for t in TOOL_DEFINITIONS}
         assert registered["get_branch_name"]("acme", "p1", "w1")["branch_name"] == "x/sbx-1"
 
 
