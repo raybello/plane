@@ -117,3 +117,13 @@ def agent_env(workspace, create_user, settings, no_queue_task):
         "other_issue": other_issue,
         "agent": agent,
     }
+
+
+@pytest.fixture
+def fresh_api_throttle():
+    """Start with an empty cache so the per-API-key rate limit (ApiKeyRateThrottle) doesn't carry request history
+    over from earlier tests that used the same key; long runs otherwise get 429s."""
+    from django.core.cache import cache
+
+    cache.clear()
+    yield

@@ -11,6 +11,11 @@ from plane.db.models import APIToken, Issue, Project, ProjectMember, State, User
 from plane.integrations.models import IntegrationWorkLog
 
 
+@pytest.fixture(autouse=True)
+def _fresh_throttle(fresh_api_throttle):
+    yield
+
+
 @pytest.fixture
 def env(workspace, create_user):
     project = Project.objects.create(name="Time", identifier="TIM", workspace=workspace, created_by=create_user)

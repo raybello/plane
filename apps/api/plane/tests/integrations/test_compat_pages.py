@@ -14,6 +14,11 @@ from plane.db.models import APIToken, Issue, Page, PageLog, Project, ProjectMemb
 
 
 @pytest.fixture(autouse=True)
+def _fresh_throttle(fresh_api_throttle):
+    yield
+
+
+@pytest.fixture(autouse=True)
 def no_tasks():
     with patch("plane.integrations.compat.pages.page_transaction.delay") as delay:
         yield delay
