@@ -9,6 +9,7 @@ from typing import Any, Dict, Optional, Tuple
 
 from django.utils.dateparse import parse_datetime
 
+from plane.integrations.agents.attribution import attribute_entity, with_attribution
 from plane.integrations.constants import EntityKind, Provider
 from plane.integrations.events.registry import EventContext, on
 from plane.integrations.github.client import GitHubClient
@@ -73,6 +74,12 @@ def repository_for(ctx: EventContext) -> Optional[IntegrationRepository]:
     return repository
 
 
+def _attributed(repository: IntegrationRepository, pr: Dict[str, Any], data: Dict[str, Any]) -> Dict[str, Any]:
+    """D2: which agent opened the PR (author login, Plane-Agent or Co-authored-by trailer in the body)."""
+    login = (pr.get("user") or {}).get("login", "")
+    return with_attribution(data, repository.workspace_id, login=login, texts=[pr.get("body") or ""])
+
+
 def upsert_pull_request(repository: IntegrationRepository, pr: Dict[str, Any]) -> Tuple[ExternalEntity, bool]:
     """Store the PR. Returns (entity, is_current); is_current is False for an event older than what we have."""
     provider = repository.installation.provider
@@ -106,14 +113,14 @@ def upsert_pull_request(repository: IntegrationRepository, pr: Dict[str, Any]) -
             repository=repository,
             kind=EntityKind.PULL_REQUEST,
             external_id=str(pr.get("node_id") or pr["id"]),
-            data=_pr_data(pr, {}),
+            data=_attributed(repository, pr, _pr_data(pr, {})),
             **fields,
         )
         return entity, True
     previous_state = entity.state
     for key, value in fields.items():
         setattr(entity, key, value)
-    entity.data = _pr_data(pr, entity.data)
+    entity.data = _attributed(repository, pr, _pr_data(pr, entity.data))
     entity.save()
     entity.previous_state = previous_state  # read by the outgoing webhook events
     return entity, True
@@ -143,6 +150,8 @@ def upsert_branch(repository: IntegrationRepository, ref: str, *, author_login: 
         external_id=ref,
         defaults=defaults,
     )
+    if author_login:
+        attribute_entity(entity, login=author_login)
     return entity
 
 

@@ -16,12 +16,13 @@ from typing import Dict, Iterable, List, Optional, Tuple
 from django.db import transaction
 
 from plane.integrations.activity import record_integration_activity
+from plane.integrations.agents.attribution import actor_for, assign_on_link
 from plane.integrations.constants import EntityKind, LinkSource, LinkType
 from plane.integrations.linking.parser import ParseResult, Reference, ReferenceParser
 from plane.integrations.models import ExternalEntity, WorkItemExternalLink
 from plane.integrations.outgoing import PR_LINKED, PR_UNLINKED, emit_pull_request_event
 from plane.integrations.preferences import get_settings
-from plane.integrations.workitems import assign_if_unassigned, resolve_work_items, work_item_key
+from plane.integrations.workitems import resolve_work_items, work_item_key
 
 SKIP_TEXT = "text"
 SKIP_MANUAL = "manual"
@@ -178,8 +179,12 @@ def reconcile_links(
     actor,
     author=None,
 ) -> LinkChanges:
-    """Make `entity`'s text-derived links match `result`."""
+    """Make `entity`'s text-derived links match `result`.
+
+    For an entity attributed to an agent (agents/attribution.py) the changes are recorded as the agent's
+    bot user, and auto-assign picks the person who dispatched the agent instead of the author."""
     workspace_id = entity.workspace_id
+    actor = actor_for(entity, actor)
     issues = resolve_work_items(workspace_id, set(result.by_key()) | result.skipped)
     changes = LinkChanges()
     auto_assign = get_settings(workspace_id)["auto_assign_author"]
@@ -225,8 +230,7 @@ def reconcile_links(
 
     for link in changes.created:
         _activity(link.issue, "linked", entity, actor, link.link_type, link=link)
-        if auto_assign and author is not None:
-            assign_if_unassigned(link.issue, author, actor)
+        assign_on_link(link.issue, entity, author, actor, enabled=auto_assign)
     for link in changes.removed:
         _activity(link.issue, "unlinked", entity, actor, link=link)
     return changes

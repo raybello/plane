@@ -50,6 +50,9 @@ DEFAULTS: Dict[str, Any] = {
     # Adding this label to a work item queues it for agents (work_item.assigned_to_agent), like assigning an agent.
     "agent_ready_label": "agent:ready",
     "agent_ready_label_enabled": True,
+    # When a registered agent's PR or commit links a work item with no agent assigned, assign the agent too (D2).
+    # The person who dispatched the agent is assigned by auto_assign_author either way, never the bot.
+    "agent_assign_on_pr": True,
 }
 
 CHOICES = {"magic_word_mode": {"linear", "plane"}}

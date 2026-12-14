@@ -32,6 +32,7 @@ from plane.db.models import (
     State,
 )
 from plane.integrations.activity import record_integration_activity
+from plane.integrations.agents.attribution import actor_for
 from plane.integrations.bot import ensure_bot_project_member, get_or_create_github_bot
 from plane.integrations.constants import (
     AutomationActionType,
@@ -379,7 +380,7 @@ def evaluate_automations(
         if not rules:
             continue
 
-        actor = installation.bot_user or get_or_create_github_bot(issue.workspace)
+        actor = actor_for(entity, installation.bot_user or get_or_create_github_bot(issue.workspace))
 
         for rule in rules:
             if not matches_conditions(rule.conditions, entity, trigger_type=trigger_type, event_label=event_label):

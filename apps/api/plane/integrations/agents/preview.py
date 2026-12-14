@@ -12,6 +12,8 @@ import difflib
 import re
 from typing import Any, Dict, List, Optional, Set
 
+from plane.integrations.agents.attribution import active_agents, attribution_data, detect_agent, planned_assignment
+from plane.integrations.agents.identity import get_agent_for_user
 from plane.integrations.agents.resolve import _visible_projects, suggest_identifiers
 from plane.integrations.automation.engine import is_backwards, project_config, resolve_rule
 from plane.integrations.constants import AutomationTrigger, EntityKind, LinkType, PREvent
@@ -203,6 +205,21 @@ class _Preview:
                     f"complete on merge. Write 'Closes {project_key}-NEW' or 'Plane: closes {project_key}-NEW'."
                 )
 
+    def check_attribution(self, found, where: str) -> None:
+        """An agent previewing its own PR that nothing attributes to it."""
+        caller = get_agent_for_user(self.user)
+        if caller is None or (found and found["agent"].id == caller.id):
+            return
+        if found:
+            self.warn(f"The {where} would be attributed to {found['agent'].name}, not to you ({caller.name}).")
+            return
+        logins = ", ".join(caller.github_logins or []) or "none registered"
+        self.warn(
+            f"Nothing attributes the {where} to {caller.name}: add 'Plane-Agent: {caller.slug}' to the description, "
+            f"or open it from one of {caller.name}'s GitHub logins ({logins}). Otherwise auto-assign treats the "
+            "GitHub author as a person."
+        )
+
     def unknown_prefixes(self, texts: List[str]) -> None:
         identifiers = self.parser.identifiers
         for text in texts:
@@ -231,6 +248,30 @@ class _Preview:
                 )
 
 
+def _agent_summary(found) -> Optional[Dict[str, Any]]:
+    data = attribution_data(found)
+    if data is None:
+        return None
+    name = data["name"]
+    return {
+        **data,
+        "effect": (
+            f"Links and state changes are recorded as {name}. Auto-assign gives an item with nobody assigned to "
+            f"the person who handed it to {name} (or {name}'s owner), never to the bot."
+        ),
+    }
+
+
+def _add_assignments(items: List[Dict[str, Any]], final, found, preview) -> None:
+    """Agent work: who auto-assign would add to each newly linked item."""
+    for item, (issue, _link_type, _source, action) in zip(items, final):
+        if action in ("create", "enable"):
+            planned = planned_assignment(issue, found["agent"], preview.settings)
+            if issue.project_id not in preview.visible:
+                planned = {"person": None if planned["person"] is None else "someone", "agent": planned["agent"]}
+            item["assign"] = planned
+
+
 def _find_pull_request(repository, number, branch) -> Optional[ExternalEntity]:
     if repository is None:
         return None
@@ -255,10 +296,13 @@ def preview_links(
     base_branch: str = "",
     draft: bool = False,
     project_ids: Optional[Set[str]] = None,
+    author: str = "",
 ) -> Dict[str, Any]:
     """What linking a PR (branch, title, body) and its commit messages would do. Writes nothing.
 
     project_ids (a scoped agent token's projects) further limits which items show titles and states.
+    author is the GitHub login that opens the PR or authors the commits (default: the existing PR's author);
+    with it and the trailers in the texts, `agent` reports which registered agent the work is attributed to (D2).
     """
     repo = None
     pre_warnings = []
@@ -284,9 +328,14 @@ def preview_links(
         "links": [],
         "skipped": [],
         "new_items": [],
+        "agent": None,
     }
     keys_seen = set()
+    agents = active_agents(workspace.id)
+    pr_login = author or (entity.author_login if entity else "")
     if branch or title or body:
+        found = detect_agent(workspace.id, login=pr_login, texts=[body], agents=agents)
+        pr_section["agent"] = _agent_summary(found)
         result = preview.parser.parse_pull_request(branch=branch, title=title, body=body)
         existing = existing_links(entity)
         issues = resolve_work_items(workspace.id, set(result.by_key()) | result.skipped)
@@ -303,6 +352,9 @@ def preview_links(
             )
             for issue, link_type, source, action in final
         ]
+        if found:
+            _add_assignments(pr_section["links"], final, found, preview)
+        preview.check_attribution(found, "pull request")
         pr_section["removed"] = [work_item_key(link.issue) for link in plan.remove + plan.skip_existing]
         pr_section["skipped"] = sorted(result.skipped)
         pr_section["new_items"] = [
@@ -335,6 +387,9 @@ def preview_links(
             )
             for issue, link_type, source, action in final
         ]
+        found = detect_agent(workspace.id, login=author, texts=[message], agents=agents)
+        if found:
+            _add_assignments(links, final, found, preview)
         keys_seen.update(item["work_item"] for item in links)
         commit_sections.append(
             {
@@ -342,6 +397,7 @@ def preview_links(
                 "summary": message.split("\n", 1)[0][:200],
                 "links": links,
                 "skipped": sorted(result.skipped),
+                "agent": _agent_summary(found),
             }
         )
         preview.check(result, plan, final, f"commit {index + 1}")

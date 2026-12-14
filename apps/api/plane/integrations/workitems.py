@@ -75,6 +75,29 @@ def assign_if_unassigned(issue, user, actor) -> bool:
     return True
 
 
+def add_assignees(issue, users, actor, *, current=None) -> None:
+    """Add `users` as assignees (one activity entry for all of them). Callers check project membership."""
+    if current is None:
+        current = [row.assignee for row in IssueAssignee.objects.filter(issue=issue).select_related("assignee")]
+    current_ids = [str(user.id) for user in current]
+    added = [user for user in users if str(user.id) not in current_ids]
+    if not added:
+        return
+    for user in added:
+        IssueAssignee.objects.get_or_create(
+            issue=issue,
+            assignee=user,
+            deleted_at__isnull=True,
+            defaults={"project_id": issue.project_id, "workspace_id": issue.workspace_id},
+        )
+    _emit_update(
+        issue,
+        actor,
+        {"assignee_ids": current_ids + [str(user.id) for user in added]},
+        {"assignee_ids": current_ids},
+    )
+
+
 def set_state(issue, state, actor) -> bool:
     """Move a work item to `state` (no-op if already there)."""
     if state is None or issue.state_id == state.id:

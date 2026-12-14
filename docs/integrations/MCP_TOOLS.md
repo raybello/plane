@@ -11,25 +11,25 @@ Both transports run the same JSON-RPC dispatcher and call the same `/api/v1/` RE
 
 Every work item tool takes **`work_item`**: an identifier such as `MCORE-61` (case-insensitive) or the work item's Plane URL. The older `project_id` + `work_item_id` (UUID) pair still works. `workspace_slug` is optional when the server has a default workspace (the `X-Workspace-Slug` header or `PLANE_WORKSPACE_SLUG`) or when `work_item` is a URL.
 
-| Tool                     | Description                                                                                                                                                                                         |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `start_work`             | Returns the branch name, moves the item to Started, assigns you if nobody is assigned, and (with a repository) creates the branch and optionally a draft PR. Idempotent.                            |
-| `get_work_context`       | One read with everything needed to start or resume: description (Markdown), acceptance criteria, state, people, labels, cycle, modules, relations, branch name, repositories, linked PRs, comments. |
-| `preview_links`          | Dry run of linking for a branch, PR title, PR body and commit messages: links, link types, closing or not, the automation that would fire, and warnings. Writes nothing.                            |
-| `list_development_items` | Linked GitHub pull requests (state, reviews, checks, diff stats, previews), branches, and commits for a work item.                                                                                  |
-| `link_pr`                | Link a GitHub pull request (by `url`, or by `repository` + `number`) or a branch (`repository` + `branch`) to a work item.                                                                          |
-| `get_branch_name`        | The formatted git branch name and active template for a work item.                                                                                                                                  |
+| Tool                     | Description                                                                                                                                                                                                   |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `start_work`             | Returns the branch name, moves the item to Started, assigns you if nobody is assigned, and (with a repository) creates the branch and optionally a draft PR. Idempotent.                                      |
+| `get_work_context`       | One read with everything needed to start or resume: description (Markdown), acceptance criteria, state, people, labels, cycle, modules, relations, branch name, repositories, linked PRs, comments.           |
+| `preview_links`          | Dry run of linking for a branch, PR title, PR body and commit messages: links, link types, closing or not, the automation that would fire, the agent the work is attributed to, and warnings. Writes nothing. |
+| `list_development_items` | Linked GitHub pull requests (state, reviews, checks, diff stats, previews), branches, and commits for a work item.                                                                                            |
+| `link_pr`                | Link a GitHub pull request (by `url`, or by `repository` + `number`) or a branch (`repository` + `branch`) to a work item.                                                                                    |
+| `get_branch_name`        | The formatted git branch name and active template for a work item.                                                                                                                                            |
 
 ### Arguments
 
-| Tool                     | Arguments (all optional unless noted)                                                                                                                          |
-| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `start_work`             | `work_item`\*, `repository` (owner/repo), `base_branch`, `branch` (overrides the generated name), `create_branch`, `draft_pr`, `start` (true), `assign` (true) |
-| `get_work_context`       | `work_item`\*, `sections` (any of `description`, `acceptance_criteria`, `relations`, `development`, `comments`), `max_chars` (20000), `review_comments` (true) |
-| `preview_links`          | `branch`, `title`, `body`, `commits` (list of messages), `repository`, `number` (an existing PR), `base_branch`, `draft`; at least one of the first four       |
-| `list_development_items` | `work_item`\*                                                                                                                                                  |
-| `link_pr`                | `work_item`\*, `url`, or `repository` with `number` or `branch`, `link_type` (`closes`, `contributes`, `relates`)                                              |
-| `get_branch_name`        | `work_item`\*                                                                                                                                                  |
+| Tool                     | Arguments (all optional unless noted)                                                                                                                                                            |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `start_work`             | `work_item`\*, `repository` (owner/repo), `base_branch`, `branch` (overrides the generated name), `create_branch`, `draft_pr`, `start` (true), `assign` (true)                                   |
+| `get_work_context`       | `work_item`\*, `sections` (any of `description`, `acceptance_criteria`, `relations`, `development`, `comments`), `max_chars` (20000), `review_comments` (true)                                   |
+| `preview_links`          | `branch`, `title`, `body`, `commits` (list of messages), `repository`, `number` (an existing PR), `base_branch`, `draft`, `author` (GitHub login opening the PR); at least one of the first four |
+| `list_development_items` | `work_item`\*                                                                                                                                                                                    |
+| `link_pr`                | `work_item`\*, `url`, or `repository` with `number` or `branch`, `link_type` (`closes`, `contributes`, `relates`)                                                                                |
+| `get_branch_name`        | `work_item`\*                                                                                                                                                                                    |
 
 \* or `project_id` + `work_item_id`.
 

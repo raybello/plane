@@ -141,6 +141,11 @@ TOOL_DEFINITIONS: List[Dict[str, Any]] = [
                 "number": {"type": "integer", "description": "Existing PR number in 'repository' (optional)."},
                 "base_branch": {"type": "string", "description": "Target branch (default: repository default)."},
                 "draft": {"type": "boolean", "default": False, "description": "Preview a draft PR."},
+                "author": {
+                    "type": "string",
+                    "description": "GitHub login that will open the PR and author the commits. With it (or a "
+                    "'Plane-Agent:' trailer) the result shows which registered agent the work is attributed to.",
+                },
             }
         ),
     },
@@ -306,7 +311,7 @@ def call_tool(
         if not isinstance(commits, list) or not all(isinstance(message, str) for message in commits):
             raise ValueError("'commits' must be a list of commit messages.")
         payload: Dict[str, Any] = {"commits": commits}
-        for key in ("branch", "title", "body", "repository", "base_branch"):
+        for key in ("branch", "title", "body", "repository", "base_branch", "author"):
             value = _optional_str(args, key)
             if value:
                 payload[key] = value if key != "body" else str(args.get(key))
@@ -426,6 +431,7 @@ def register_with_fastmcp(mcp_app: Any, client: Optional[PlaneDevelopmentClient]
         number: Optional[int] = None,
         base_branch: Optional[str] = None,
         draft: Optional[bool] = None,
+        author: Optional[str] = None,
     ) -> Dict[str, Any]:
         return _call(
             "preview_links",
@@ -438,6 +444,7 @@ def register_with_fastmcp(mcp_app: Any, client: Optional[PlaneDevelopmentClient]
             number=number,
             base_branch=base_branch,
             draft=draft,
+            author=author,
         )
 
     @mcp_app.tool(name="start_work", description=descriptions["start_work"])

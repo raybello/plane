@@ -141,7 +141,6 @@ Both only show projects the caller belongs to (all projects for workspace admins
 ### Not yet
 
 - Picking an agent in the web assignee dropdown: Plane's web app hides bot users from member pickers. Until the "Agents" UI ships, assign through the API or MCP, or use the `agent:ready` label.
-- Attributing PRs and commits from an agent's GitHub login to the agent (plan D2) uses `get_agent_for_login()` and comes in a later wave.
 
 ## Agent tools (A/B)
 
@@ -248,3 +247,56 @@ The project-and-UUID routes from F8.1 are unchanged. Reading needs any project r
 - `linking/service.py`: `plan_links(result, *, issues, existing, sources) -> LinkPlan` is the shared decision step. `reconcile_links` applies a plan, and `preview_links` reports one.
 - `api/agent_tools.py`: the REST views for context, preview and start. The identifier development routes are in `api/public.py`.
 - `mcp/http.py`: the streamable HTTP view. Tool calls go through `PlaneDevelopmentClient` with an in-process transport that dispatches to the API's own URL routes. Middleware doesn't run for those calls, so the transport applies the agent token scope check (`AgentTokenScopeMiddleware.process_view`) itself.
+
+## Agent attribution (D2)
+
+Pull requests, commits and branches made by a registered agent are attributed to it, so the work item shows who really did the work and auto-assign doesn't hand the item to a bot.
+
+### When work counts as an agent's
+
+Checked in this order; the first match wins:
+
+| `via`       | Rule                                                                                                                                                                                                                 |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `login`     | The PR author (or commit author, or the account that pushed a new branch) is one of the agent's GitHub logins. Case, a leading `@` and the `[bot]` suffix are ignored.                                               |
+| `trailer`   | The PR description or commit message has `Plane-Agent: <slug>` (the agent's name or one of its logins works too). Use this when the agent opens PRs from a person's account or through the Plane GitHub App.         |
+| `co-author` | A `Co-authored-by:` trailer names the agent: `Co-authored-by: Claude <noreply@example.test>` (name, slug or login), or a GitHub noreply address of one of its logins (`<123+claude[bot]@users.noreply.github.com>`). |
+
+Only active agents count. The attribution is recomputed every time Plane stores the PR or commit again, so removing the trailer from the description removes it. Trailers follow the rules in "Trailers (B4)": never inside code blocks, quotes or HTML comments.
+
+`start_work` with `draft_pr: true`, called with an agent token, adds `Plane-Agent: <slug>` to the draft PR's description, because the GitHub App opens that PR on the agent's behalf.
+
+### What changes for an agent's PR or commit
+
+- **Activity and automation run as the agent.** Link and unlink entries, state moves from PR automation and commit automation, and automation rule actions are recorded as the agent's bot user: "Claude changed the state to In Review" with "pull request #22 approved → In Review". That includes moves caused by a reviewer on the agent's PR. Work from people is still recorded as the GitHub bot.
+- **Auto-assign (`auto_assign_author`) assigns the person who dispatched the agent**, never the bot and never the person mapped to the agent's GitHub login. When the item has no person assigned (agent bot users don't count), Plane assigns:
+  1. whoever assigned the item to the agent, or added the `agent:ready` label, according to the agent queue and the item's activity,
+  2. otherwise the agent's owner,
+  3. otherwise nobody.
+
+  The person must be a project member who can be assigned (Member role or higher).
+
+- **The agent joins the assignees** when the item has no agent assigned yet and the agent's bot is a member of the project. Turn this off with `agent_assign_on_pr: false` in `PATCH /api/integrations/workspaces/<slug>/github/settings/`. This assignment puts the item in the agent's queue without emitting `work_item.assigned_to_agent`, because the agent is already working on it.
+
+People's PRs behave exactly as before in both linking modes: the GitHub author is assigned only when the item has no assignee at all.
+
+### Where it shows
+
+The attribution is stored on the entity as `data.agent = {id, slug, name, via}` and returned as `agent` (or `null`) in:
+
+- the development panel API (`GET /api/integrations/workspaces/<slug>/projects/<project_id>/issues/<issue_id>/development/`, on each link's `entity`),
+- the `/api/v1/` development endpoints and `list_development_items` (pull requests, branches and commits),
+- `get_work_context` (`development.pull_requests[].agent` and `development.commits[].agent`),
+- the agent queue (`pull_requests[].agent`).
+
+`preview_links` reports the attribution it would apply: `pull_request.agent` and `commits[].agent` (with an `effect` sentence), and for each newly linked item an `assign` entry (`{person, agent}`) saying who auto-assign would add. Pass `author` (the GitHub login that will open the PR) to check the login rule; for an existing PR the PR's author is used. An agent calling `preview_links` with its own token gets a warning when nothing would attribute the PR to it.
+
+### For developers
+
+`agents/attribution.py`:
+
+- `detect_agent(workspace_id, *, login="", texts=(), agents=None) -> {"agent", "via"} | None`
+- `with_attribution(data, workspace_id, *, login, texts) -> dict` and `attribute_entity(entity, *, login, texts)` store it (`upsert_pull_request`, `upsert_commit` and `upsert_branch` call them).
+- `attributed_agent(entity) -> IntegrationAgent | None` (active agents only) and `actor_for(entity, default) -> User`.
+- `dispatcher_for(issue, agent) -> User | None`, `assign_for_agent(issue, agent, *, assign_person, assign_agent)` and `assign_on_link(issue, entity, author, actor, *, enabled)`, the F2.12 entry point used by `linking/service.reconcile_links` and smart linking.
+- `describe(entity) -> dict | None` for API responses.
