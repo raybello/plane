@@ -53,6 +53,11 @@ DEFAULTS: Dict[str, Any] = {
     # When a registered agent's PR or commit links a work item with no agent assigned, assign the agent too (D2).
     # The person who dispatched the agent is assigned by auto_assign_author either way, never the bot.
     "agent_assign_on_pr": True,
+    # AGENT_PLAN F1: when an agent's PR merges, post its Summary/Test plan to the work items and tick the
+    # checklist items the PR body reports as done.
+    "agent_pr_summary_on_merge": False,
+    # AGENT_PLAN F2: `/plane split [KEY-1]` on a PR turns its unchecked task list items into sub-work-items.
+    "pr_split_command_enabled": True,
 }
 
 CHOICES = {"magic_word_mode": {"linear", "plane"}}

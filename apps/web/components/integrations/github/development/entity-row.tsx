@@ -156,6 +156,13 @@ export function DevelopmentEntityRow({ link, canEdit, onUnlink, onViewDiff }: Pr
               </span>
             )}
           </div>
+          {entity.agent && (
+            <div className="mt-1">
+              <Pill className="bg-accent-subtle text-accent-primary" title={`Opened by the ${entity.agent.name} agent`}>
+                by {entity.agent.name}
+              </Pill>
+            </div>
+          )}
         </div>
         {canEdit && (
           <Tooltip label="Unlink">
@@ -237,7 +244,7 @@ export function DevelopmentEntityRow({ link, canEdit, onUnlink, onViewDiff }: Pr
               type="button"
               aria-expanded={showChecks}
               onClick={() => setShowChecks((value) => !value)}
-              className="inline-flex min-w-0 items-center gap-1.5 hover:text-primary pointer-coarse:py-1"
+              className="inline-flex min-w-0 items-center gap-1.5 hover:text-primary pointer-coarse:py-1.5"
             >
               <span className={cn("inline-block size-2 shrink-0 rounded-full", CHECK_DOT[checks.state])} />
               <span className="truncate">
@@ -260,7 +267,7 @@ export function DevelopmentEntityRow({ link, canEdit, onUnlink, onViewDiff }: Pr
             <button
               type="button"
               onClick={() => onViewDiff(link)}
-              className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-sm px-1.5 py-0.5 text-caption-sm-medium text-secondary hover:bg-layer-2 hover:text-primary pointer-coarse:py-1"
+              className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-sm px-1.5 py-0.5 text-caption-sm-medium text-secondary hover:bg-layer-2 hover:text-primary pointer-coarse:py-1.5"
             >
               <CodeOutline className="size-3.5" />
               Diff

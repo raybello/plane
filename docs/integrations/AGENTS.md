@@ -472,3 +472,36 @@ Deliveries run in the `deliver_agent_dispatch` Celery task. A failed delivery is
 - `agents/payloads.py`: `build_payload(dispatch, *, client=None)`, `compact_payload(payload, max_chars)` and `workflow_inputs(payload, max_chars)`.
 - `agents/subscriptions.py`: validation (`save_subscription`, `update_settings`, which raise `SubscriptionError`) and matching (`matching_subscriptions`, `event_agent`).
 - Models (migration `0008_agent_subscriptions`): `IntegrationAgentTriggerSettings` (per project), `IntegrationAgentSubscription`, `IntegrationAgentLoopCounter` and `IntegrationAgentDispatch`.
+
+## Agent-aware completion and UI (F, D4)
+
+### PR summary on merge (F1)
+
+When a pull request **attributed to an agent** (see Agent attribution (D2)) is merged, Plane posts one comment, as the agent's bot user, on each work item the PR closes or contributes to. The comment contains:
+
+- a link to the PR and the agent's name,
+- the PR description's **Summary** and **Test plan** sections (any heading level, case-insensitive), rendered from Markdown,
+- the work item checklist items it ticked.
+
+Ticking: every unchecked task item in the work item's description (`<li data-type="taskItem">`) that matches a **checked** item (`- [x] …`) in the PR description is marked done. Text must match after normalisation, or one must contain the other when both are at least 12 characters long. The description's editor state is rebuilt from the new HTML.
+
+This is off by default. Turn it on with `agent_pr_summary_on_merge: true` in `PATCH /api/integrations/workspaces/<slug>/github/settings/`. Redelivered merge events don't post twice (`ExternalEntity.data["agent_summary_posted"]`). PRs written by people are never summarised.
+
+### `/plane split` (F2)
+
+Comment `/plane split` on a pull request to turn the unchecked task list items (`- [ ] …`) in its description into **sub-work-items** of the work item the PR closes. `/plane split KEY-123` picks the parent when the PR closes none or several. Plane replies on the PR with the items it created.
+
+- Only people whose GitHub account maps to a project **member or admin** can run it. Guests and unmapped users get a reply explaining why.
+- Running it again doesn't duplicate items (`ExternalEntity.data["split_items"]`). The reply lists the earlier ones instead.
+- At most 25 items per run. Turn it off with `pr_split_command_enabled: false`.
+
+### UI
+
+- **Settings → Integrations → GitHub → Agents** (workspace admins): register agents (name, slug, GitHub logins, projects), edit, deactivate or reactivate them, and manage each agent's API tokens. Choose the projects, endpoint groups and expiry; the token is shown once, with a copy button, and can be revoked.
+- **Project → Pull requests → Agent queue**: open work items queued for agents (assigned to one, or labelled `agent:ready`), with their state, the agent and their pull requests (state, checks, "by Claude"). Filter by agent, optionally including done items.
+- **Work item → Development**: PRs written by an agent carry a "by <agent>" badge. When agent triggers are on for the project, or dispatches exist, an **Agent runs** card shows automatic runs per PR against the loop-guard cap, a "Needs a person" flag and the last dispatch, plus **Re-run agent** for people who can edit the work item.
+
+### Modules
+
+- `agents/completion.py`: `extract_sections(markdown, names)`, `task_items(markdown)`, `tick_checklist(html, done) -> (html, ticked)`, `post_merge_summary(entity, pr, client=None)`, `parse_split_command(body)`, `split_into_subitems(entity, pr_body, parent, actor)`. Handlers: `pull_request.closed` (F1) and `issue_comment.created` (F2).
+- Web: `components/integrations/github/agents.tsx`, `agent-queue.tsx` and `development/agent-runs.tsx`.

@@ -6,12 +6,14 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "react-router";
 import useSWR from "swr";
 import { CloseOutline, FilterOutline, RefreshOutline, SearchOutline } from "@makeplane/propel/icons";
 import { cn } from "@plane/utils";
 // services
 import { githubIntegrationService } from "@/services/integrations/github-integration.service";
 // local
+import { ProjectAgentQueueView } from "./agent-queue";
 import { PullRequestListItem } from "./pull-request-list-item";
 import type { TProjectPullRequestsParams } from "./types";
 
@@ -26,7 +28,7 @@ const STATE_OPTIONS = [
 ] as const;
 
 const controlClassName =
-  "h-8 min-w-0 rounded-md border border-subtle bg-layer-2 px-2.5 text-[16px] text-primary sm:text-body-xs-regular placeholder:text-placeholder focus:border-accent-strong focus:outline-none";
+  "h-8 min-w-0 rounded-md border border-subtle bg-layer-2 px-2.5 text-body-xs-regular text-primary pointer-coarse:text-[16px] placeholder:text-placeholder focus:border-accent-strong focus:outline-none";
 
 function FilterChip({ label, onRemove }: { label: string; onRemove: () => void }) {
   return (
@@ -44,7 +46,7 @@ function FilterChip({ label, onRemove }: { label: string; onRemove: () => void }
   );
 }
 
-export function ProjectPullRequestsView({ workspaceSlug, projectId }: { workspaceSlug: string; projectId: string }) {
+function ProjectPullRequestsList({ workspaceSlug, projectId }: { workspaceSlug: string; projectId: string }) {
   const [stateFilter, setStateFilter] = useState("");
   const [showFilters, setShowFilters] = useState(false);
   const [author, setAuthor] = useState("");
@@ -175,7 +177,7 @@ export function ProjectPullRequestsView({ workspaceSlug, projectId }: { workspac
     });
 
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-3 px-3 py-4 sm:px-6 sm:py-6">
+    <div className="mx-auto w-full max-w-5xl space-y-3 px-3 pt-3 pb-4 sm:px-6 sm:pb-6">
       <div className="space-y-3">
         <div className="flex items-center gap-2">
           <form
@@ -396,5 +398,56 @@ export function ProjectPullRequestsView({ workspaceSlug, projectId }: { workspac
         </div>
       )}
     </div>
+  );
+}
+
+const VIEWS = [
+  { value: "prs", label: "Pull requests" },
+  { value: "agents", label: "Agent queue" },
+] as const;
+
+/** The project's development page: its pull requests, or the work items queued for coding agents. */
+export function ProjectPullRequestsView({ workspaceSlug, projectId }: { workspaceSlug: string; projectId: string }) {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const view = searchParams.get("view") === "agents" ? "agents" : "prs";
+
+  const select = (value: string) => {
+    const next = new URLSearchParams(searchParams);
+    if (value === "prs") next.delete("view");
+    else next.set("view", value);
+    setSearchParams(next, { replace: true });
+  };
+
+  return (
+    <>
+      <div className="mx-auto w-full max-w-5xl px-3 pt-4 sm:px-6 sm:pt-6">
+        <div role="tablist" aria-label="Development view" className="inline-flex rounded-md bg-layer-2 p-0.5">
+          {VIEWS.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              role="tab"
+              aria-selected={view === option.value}
+              onClick={() => select(option.value)}
+              className={cn(
+                "rounded-sm px-3 py-1 text-body-xs-medium transition-colors pointer-coarse:py-1.5",
+                view === option.value
+                  ? "bg-surface-1 text-primary shadow-raised-100"
+                  : "text-tertiary hover:text-secondary"
+              )}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      {view === "agents" ? (
+        <div className="mx-auto w-full max-w-5xl px-3 pt-3 pb-4 sm:px-6 sm:pb-6">
+          <ProjectAgentQueueView workspaceSlug={workspaceSlug} projectId={projectId} />
+        </div>
+      ) : (
+        <ProjectPullRequestsList workspaceSlug={workspaceSlug} projectId={projectId} />
+      )}
+    </>
   );
 }
