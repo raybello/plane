@@ -5,9 +5,12 @@
  */
 
 import { useState } from "react";
+import type { ReactNode } from "react";
 import useSWR from "swr";
+import { AddOutline, GitBranchOutline, LinkOutline } from "@makeplane/propel/icons";
 import { Button } from "@makeplane/propel/components/button";
 import { setToast } from "@plane/blocks/toast";
+import { cn } from "@plane/utils";
 // components
 import { IssueDetailSidebarGroup } from "@/components/issues/issue-detail/sidebar-group";
 // services
@@ -15,8 +18,9 @@ import { githubIntegrationService } from "@/services/integrations/github-integra
 // local
 import { PullRequestDiffViewer } from "../pr-diff-viewer";
 import type { TDevelopmentLink } from "../types";
-import { DevelopmentBranchTools } from "./branch";
+import { DevelopmentBranchChip, DevelopmentCreateBranchForm } from "./branch";
 import { DevelopmentEntityRow } from "./entity-row";
+import { DevelopmentFormPanel, developmentFieldClassName } from "./form-panel";
 
 type Props = {
   workspaceSlug: string;
@@ -25,8 +29,38 @@ type Props = {
   disabled?: boolean;
 };
 
-const inputClassName =
-  "w-full rounded-md border border-subtle bg-layer-2 px-2 py-1 text-body-xs-regular text-primary placeholder:text-placeholder focus:border-accent-strong focus:outline-none";
+const LINK_TYPES = [
+  { value: "closes", label: "Closes", hint: "Merging the pull request completes this work item" },
+  { value: "contributes", label: "Contributes", hint: "Part of the work for this item" },
+  { value: "relates", label: "Related", hint: "Related, without affecting the item's state" },
+];
+
+function ActionButton({
+  icon,
+  children,
+  onClick,
+  disabled,
+  title,
+}: {
+  icon: ReactNode;
+  children: ReactNode;
+  onClick: () => void;
+  disabled?: boolean;
+  title?: string;
+}) {
+  return (
+    <button
+      type="button"
+      title={title}
+      disabled={disabled}
+      onClick={onClick}
+      className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-md border border-dashed border-subtle px-2 py-1 text-caption-md-medium text-tertiary transition-colors hover:border-strong hover:bg-layer-1 hover:text-primary disabled:opacity-50 pointer-coarse:py-1.5"
+    >
+      <span className="shrink-0">{icon}</span>
+      {children}
+    </button>
+  );
+}
 
 export const developmentKey = (issueId: string) => `ISSUE_DEVELOPMENT_${issueId}`;
 
@@ -37,7 +71,7 @@ export function IssueDevelopmentSection(props: Props) {
     () => githubIntegrationService.getDevelopment(workspaceSlug, projectId, issueId),
     { revalidateOnFocus: true, refreshInterval: 20_000 }
   );
-  const [adding, setAdding] = useState(false);
+  const [panel, setPanel] = useState<"branch" | "link" | null>(null);
   const [url, setUrl] = useState("");
   const [linkType, setLinkType] = useState("contributes");
   const [busy, setBusy] = useState(false);
@@ -54,7 +88,7 @@ export function IssueDevelopmentSection(props: Props) {
         link_type: linkType,
       });
       setUrl("");
-      setAdding(false);
+      setPanel(null);
       void mutate();
     } catch (error) {
       setToast({ type: "error", title: "Couldn't link", message: (error as { error?: string })?.error });
@@ -89,12 +123,15 @@ export function IssueDevelopmentSection(props: Props) {
     }
   };
 
+  const canCreateBranch = canEdit && Boolean(data.branch_name) && data.repositories.length > 0;
+  const prCount = data.links.filter((item) => item.entity.kind === "pull_request").length;
+
   return (
     <>
       <div className="w-full border-t border-subtle" />
-      <IssueDetailSidebarGroup label="Development">
-        <div className="flex flex-col gap-1">
-          <DevelopmentBranchTools
+      <IssueDetailSidebarGroup label={prCount > 0 ? `Development · ${prCount}` : "Development"}>
+        <div className="flex min-w-0 flex-col gap-2">
+          <DevelopmentBranchChip
             workspaceSlug={workspaceSlug}
             projectId={projectId}
             issueId={issueId}
@@ -102,11 +139,13 @@ export function IssueDevelopmentSection(props: Props) {
             canEdit={canEdit}
             onChange={() => void mutate()}
           />
-          {data.links.length === 0 && !adding && (
-            <p className="px-2 text-caption-md-regular text-placeholder">
-              Mention this work item in a branch name or pull request to link it.
+
+          {data.links.length === 0 && !panel && (
+            <p className="text-caption-md-regular text-placeholder">
+              Use the branch name above or mention this work item in a pull request to link it automatically.
             </p>
           )}
+
           {data.links.map((item) => (
             <DevelopmentEntityRow
               key={item.id}
@@ -116,60 +155,95 @@ export function IssueDevelopmentSection(props: Props) {
               onViewDiff={(target) => setDiffLink(target)}
             />
           ))}
-          {canEdit &&
-            (adding ? (
-              <div className="flex flex-col gap-2 rounded-md border border-subtle p-2">
-                <input
-                  className={inputClassName}
-                  placeholder="https://github.com/org/repo/pull/123"
-                  value={url}
-                  onChange={(event) => setUrl(event.target.value)}
-                />
-                <div className="flex items-center gap-2">
-                  <select
-                    className={inputClassName}
-                    value={linkType}
-                    onChange={(event) => setLinkType(event.target.value)}
-                    aria-label="Link type"
-                  >
-                    <option value="closes">Closes this work item</option>
-                    <option value="contributes">Contributes to it</option>
-                    <option value="relates">Related</option>
-                  </select>
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    stretch="auto"
-                    loading={busy}
-                    disabled={!url.trim()}
-                    label="Link"
-                    onClick={() => void link()}
-                  />
-                  <Button variant="ghost" size="sm" stretch="auto" label="Cancel" onClick={() => setAdding(false)} />
-                </div>
-              </div>
-            ) : (
-              <div className="flex flex-wrap items-center gap-x-3">
-                <button
-                  type="button"
-                  className="px-2 py-1 text-caption-md-medium text-tertiary hover:text-primary"
-                  onClick={() => setAdding(true)}
-                >
-                  + Link pull request
-                </button>
-                {data.sync_targets.map((target) => (
+
+          {panel === "branch" && (
+            <DevelopmentCreateBranchForm
+              workspaceSlug={workspaceSlug}
+              projectId={projectId}
+              issueId={issueId}
+              data={data}
+              canEdit={canEdit}
+              onChange={() => void mutate()}
+              onClose={() => setPanel(null)}
+            />
+          )}
+
+          {panel === "link" && (
+            <DevelopmentFormPanel title="Link a pull request" onClose={() => setPanel(null)}>
+              <input
+                className={developmentFieldClassName}
+                type="url"
+                inputMode="url"
+                aria-label="Pull request URL"
+                placeholder="https://github.com/org/repo/pull/123"
+                value={url}
+                onChange={(event) => setUrl(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && url.trim()) void link();
+                }}
+              />
+              <div
+                className="grid grid-cols-3 gap-1 rounded-md bg-layer-2 p-0.5"
+                role="radiogroup"
+                aria-label="Link type"
+              >
+                {LINK_TYPES.map((option) => (
                   <button
-                    key={target.mapping_id}
+                    key={option.value}
                     type="button"
-                    disabled={busy}
-                    className="px-2 py-1 text-caption-md-medium text-tertiary hover:text-primary disabled:opacity-50"
-                    onClick={() => void createGitHubIssue(target.mapping_id)}
+                    role="radio"
+                    aria-checked={linkType === option.value}
+                    title={option.hint}
+                    onClick={() => setLinkType(option.value)}
+                    className={cn(
+                      "rounded-sm px-1 py-1 text-caption-sm-medium transition-colors pointer-coarse:py-1.5",
+                      linkType === option.value
+                        ? "bg-surface-1 text-primary shadow-raised-100"
+                        : "text-tertiary hover:text-secondary"
+                    )}
                   >
-                    + Create issue in {target.repository}
+                    {option.label}
                   </button>
                 ))}
               </div>
-            ))}
+              <div className="flex items-center justify-end gap-2">
+                <Button variant="ghost" size="sm" stretch="auto" label="Cancel" onClick={() => setPanel(null)} />
+                <Button
+                  variant="primary"
+                  size="sm"
+                  stretch="auto"
+                  loading={busy}
+                  disabled={!url.trim()}
+                  label="Link"
+                  onClick={() => void link()}
+                />
+              </div>
+            </DevelopmentFormPanel>
+          )}
+
+          {canEdit && !panel && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {canCreateBranch && (
+                <ActionButton icon={<GitBranchOutline className="size-3.5" />} onClick={() => setPanel("branch")}>
+                  Create branch
+                </ActionButton>
+              )}
+              <ActionButton icon={<LinkOutline className="size-3.5" />} onClick={() => setPanel("link")}>
+                Link PR
+              </ActionButton>
+              {data.sync_targets.map((target) => (
+                <ActionButton
+                  key={target.mapping_id}
+                  icon={<AddOutline className="size-3.5" />}
+                  disabled={busy}
+                  title={`Create a GitHub issue in ${target.repository}`}
+                  onClick={() => void createGitHubIssue(target.mapping_id)}
+                >
+                  <span className="truncate">Issue in {target.repository.split("/").pop()}</span>
+                </ActionButton>
+              ))}
+            </div>
+          )}
         </div>
       </IssueDetailSidebarGroup>
       {diffLink && (
