@@ -191,4 +191,6 @@ The upstream Plane MCP server (`plane-mcp-server` / `plane-sdk`) is written agai
   - `link` and setting a work item's `estimate_point` already worked through CE's project and work item routes.
   - CE's cached workspace estimates list is refreshed after each change, so the web app sees it. Members and admins can write, and guests can only read.
 
+- **Images in work item descriptions** (`workitem read_description_image`) and **attachment uploads** need no API change, but they do depend on how the MCP server reaches the API. Plane builds storage links from the host of the request, so if the MCP server calls the API directly (for example `PLANE_INTERNAL_BASE_URL=http://api:8000`), it gets `http://api:8000/uploads/…` links, which only the proxy serves, and the image read fails with 404. Point `PLANE_INTERNAL_BASE_URL` at the proxy service instead (`http://proxy` in the standard docker compose setup). The proxy serves both `/api/*` and the uploads bucket. Attachment `download_url` links are meant for the caller, so they still name that internal host.
+
 Tools for Plane Cloud/commercial features (customers, initiatives, releases, milestones, workflows, custom work item types and others) have no CE backend and still return 404.
