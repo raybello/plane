@@ -164,4 +164,18 @@ The upstream Plane MCP server (`plane-mcp-server` / `plane-sdk`) is written agai
   - Members and admins can log time, and guests can only read. Only the person who logged an entry, or a project admin, may change or delete it. One entry covers at most a week.
   - Logging works whatever the project's `is_time_tracking_enabled` flag says, because CE has no time-tracking UI to turn it on. Logged time is visible only through the API and MCP.
 
+- **Project pages** (`page` tool), in `plane/integrations/compat/pages.py`, on CE's `Page` and `ProjectPage` with CE's page rules:
+  - `…/projects/<project_id>/pages/`:
+    - GET returns a paginated list of every page in the project that the caller can see: public pages plus their own private ones.
+    - POST takes `{name, description_html, parent_id?, access?, color?, is_locked?}`. The HTML is sanitized like CE's own editor.
+  - `…/pages/<page_id>/`:
+    - GET.
+    - PUT/PATCH updates the name, description, access, color or lock. Locked or archived pages are refused, and only the owner can change access. A description change clears the stored editor state, so the live editor rebuilds from the new HTML.
+    - DELETE needs the page to be archived first, by its owner or a project admin.
+  - `…/pages/<page_id>/archive/`: POST archives the page and its sub-pages, and DELETE restores it (owner or project admin).
+  - Workspace-level pages (the wiki) and collections are Plane Cloud features. Those routes answer 400 and say to pass `project_id`.
+  - CE has no work item ↔ page links:
+    - `list_workitem_pages` lists the project pages that mention the work item.
+    - `attach_to_workitem` and `detach_from_workitem` answer 400 and explain why.
+
 Tools for Plane Cloud/commercial features (customers, initiatives, releases, milestones, workflows, custom work item types and others) have no CE backend and still return 404.

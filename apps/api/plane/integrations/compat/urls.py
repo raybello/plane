@@ -6,7 +6,7 @@
 
 from django.urls import path
 
-from plane.integrations.compat import relations, worklogs
+from plane.integrations.compat import pages, relations, worklogs
 
 WORK_ITEM = "workspaces/<str:slug>/projects/<uuid:project_id>/work-items/<uuid:work_item_id>"
 
@@ -55,5 +55,41 @@ urlpatterns = [
         "workspaces/<str:slug>/projects/<uuid:project_id>/total-worklogs/",
         worklogs.ProjectWorkLogSummaryAPIEndpoint.as_view(http_method_names=["get"]),
         name="compat-project-total-worklogs",
+    ),
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/pages/",
+        pages.ProjectPagesAPIEndpoint.as_view(http_method_names=["get", "post"]),
+        name="compat-project-pages",
+    ),
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/pages/<uuid:page_id>/",
+        pages.ProjectPageDetailAPIEndpoint.as_view(http_method_names=["get", "put", "patch", "delete"]),
+        name="compat-project-page-detail",
+    ),
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/pages/<uuid:page_id>/archive/",
+        pages.ProjectPageArchiveAPIEndpoint.as_view(http_method_names=["post", "delete"]),
+        name="compat-project-page-archive",
+    ),
+    path(
+        f"{WORK_ITEM}/pages/",
+        pages.WorkItemPagesAPIEndpoint.as_view(http_method_names=["get", "post"]),
+        name="compat-work-item-pages",
+    ),
+    path(
+        f"{WORK_ITEM}/pages/<uuid:work_item_page_id>/",
+        pages.WorkItemPageDetailAPIEndpoint.as_view(http_method_names=["delete"]),
+        name="compat-work-item-page-detail",
+    ),
+    path("workspaces/<str:slug>/pages/", pages.WorkspacePagesAPIEndpoint.as_view(), name="compat-workspace-pages"),
+    path(
+        "workspaces/<str:slug>/pages/<str:page_id>/",
+        pages.WorkspacePagesAPIEndpoint.as_view(),
+        name="compat-workspace-page-detail",
+    ),
+    path(
+        "workspaces/<str:slug>/pages/<str:page_id>/archive/",
+        pages.WorkspacePagesAPIEndpoint.as_view(),
+        name="compat-workspace-page-archive",
     ),
 ]
