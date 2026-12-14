@@ -130,6 +130,37 @@ class AutomationExecutionStatus(models.TextChoices):
     SKIPPED = "skipped", "Skipped"
 
 
+class AgentTokenScope(models.TextChoices):
+    """Endpoint groups an agent token can be limited to (D3)."""
+
+    DEVELOPMENT = "development", "Development and agent endpoints"
+    WORK_ITEMS_READ = "work_items_read", "Read work items"
+    COMMENTS = "comments", "Read and write comments"
+
+
+class AgentAssignmentReason(models.TextChoices):
+    ASSIGNEE = "assignee", "Assigned to the agent"
+    LABEL = "label", "Agent-ready label"
+
+
+class AgentTargetType(models.TextChoices):
+    """Where an agent subscription delivers its events (C1)."""
+
+    WEBHOOK = "webhook", "Signed HTTPS webhook"
+    REPOSITORY_DISPATCH = "repository_dispatch", "GitHub repository_dispatch"
+    WORKFLOW_DISPATCH = "workflow_dispatch", "GitHub workflow_dispatch"
+
+
+class AgentDispatchStatus(models.TextChoices):
+    QUEUED = "queued", "Queued"
+    SENDING = "sending", "Sending"
+    DELIVERED = "delivered", "Delivered"
+    FAILED = "failed", "Failed (will retry)"
+    DEAD = "dead", "Failed permanently"
+    SKIPPED = "skipped", "Skipped by a loop guard"
+
+
 BOT_TYPE_GITHUB = "GITHUB_INTEGRATION"
+BOT_TYPE_AGENT = "INTEGRATION_AGENT"
 
 GITHUB_DOT_COM = "github.com"

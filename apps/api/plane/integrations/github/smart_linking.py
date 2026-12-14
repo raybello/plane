@@ -38,6 +38,7 @@ from plane.db.models import (
     Project,
     State,
 )
+from plane.integrations.agents.attribution import actor_for, assign_on_link
 from plane.integrations.bot import ensure_bot_project_member
 from plane.integrations.constants import LinkSource, LinkType, Provider
 from plane.integrations.events.registry import EventContext, on
@@ -48,7 +49,7 @@ from plane.integrations.linking.service import _activity
 from plane.integrations.models import ExternalEntity, IntegrationRepoProjectMapping, WorkItemExternalLink
 from plane.integrations.preferences import get_settings
 from plane.integrations.users import find_plane_user
-from plane.integrations.workitems import assign_if_unassigned, first_state, work_item_key
+from plane.integrations.workitems import first_state, work_item_key
 from plane.license.utils.instance_value import get_configuration_value
 from plane.utils.content_validator import validate_html_content
 
@@ -386,9 +387,9 @@ def create_work_item_from_pr(
         entity.data = {**entity.data, "created_from_new": created_map}
         ExternalEntity.objects.filter(pk=entity.pk).update(data=entity.data)
 
-    _activity(issue, "linked", entity, bot_user, normalized_link_type)
-    if author is not None:
-        assign_if_unassigned(issue, author, bot_user)
+    actor = actor_for(entity, bot_user)
+    _activity(issue, "linked", entity, actor, normalized_link_type)
+    assign_on_link(issue, entity, author, actor)
     return issue, link
 
 
@@ -652,9 +653,9 @@ def auto_link_on_merge(ctx: EventContext, entity: ExternalEntity, pr: Dict[str, 
             source=LinkSource.AUTO,
             metadata={"auto_link_score": round(top.score, 3), "reason": top.reason},
         )
-        _activity(top.issue, "linked", entity, bot_user, LinkType.CONTRIBUTES)
-        if settings["auto_assign_author"] and author is not None:
-            assign_if_unassigned(top.issue, author, bot_user)
+        actor = actor_for(entity, bot_user)
+        _activity(top.issue, "linked", entity, actor, LinkType.CONTRIBUTES)
+        assign_on_link(top.issue, entity, author, actor, enabled=settings["auto_assign_author"])
         changes = ctx.shared.get("link_changes")
         if changes is not None:
             changes.created.append(link)

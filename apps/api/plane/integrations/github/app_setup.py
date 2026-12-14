@@ -102,7 +102,10 @@ def manifest_callback_url() -> str:
     return f"{plane_base_url()}/api/integrations/github/app/manifest/callback/"
 
 
-BRANCH_PERMISSIONS = {"contents": "write"}  # create branches and draft PRs from Plane
+# Create branches and draft PRs from Plane, and keep the agent conventions block in AGENTS.md / CLAUDE.md
+# (agents/agents_md.py). Apps created before this was ticked must be granted "Contents: Read and write" on
+# GitHub, and every installation owner must accept the new permission.
+BRANCH_PERMISSIONS = {"contents": "write"}
 
 
 def build_manifest(

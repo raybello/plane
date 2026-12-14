@@ -15,6 +15,7 @@ from typing import Any, Dict
 
 from django.utils.dateparse import parse_datetime
 
+from plane.integrations.agents.attribution import actor_for, with_attribution
 from plane.integrations.automation.engine import apply_commit_event
 from plane.integrations.constants import EntityKind, Provider
 from plane.integrations.events.registry import EventContext, on
@@ -48,6 +49,7 @@ def upsert_commit(repository, commit: Dict[str, Any], branch: str, on_default_br
     }
     if on_default_branch:
         data["on_default_branch"] = True
+    data = with_attribution(data, repository.workspace_id, login=author.get("username", ""), texts=[message])
     fields = {
         "workspace_id": repository.workspace_id,
         "title": message.split("\n", 1)[0][:500],
@@ -118,7 +120,8 @@ def handle_push(ctx: EventContext):
         )
         changes = reconcile_links(entity, result, sources=("commit",), actor=installation.bot_user, author=plane_author)
         linked += len(changes.created)
-        moved += len(apply_commit_event(entity, on_default_branch=on_default, actor=installation.bot_user))
+        actor = actor_for(entity, installation.bot_user)
+        moved += len(apply_commit_event(entity, on_default_branch=on_default, actor=actor))
         if changes.created:
             client = client or GitHubClient.for_installation(installation)
             try:

@@ -19,6 +19,7 @@ import { githubIntegrationService } from "@/services/integrations/github-integra
 import { PullRequestDiffViewer } from "../pr-diff-viewer";
 import type { TDevelopmentLink } from "../types";
 import { DevelopmentBranchChip, DevelopmentCreateBranchForm } from "./branch";
+import { DevelopmentAgentRuns } from "./agent-runs";
 import { DevelopmentEntityRow } from "./entity-row";
 import { DevelopmentFormPanel, developmentFieldClassName } from "./form-panel";
 
@@ -155,6 +156,8 @@ export function IssueDevelopmentSection(props: Props) {
               onViewDiff={(target) => setDiffLink(target)}
             />
           ))}
+
+          <DevelopmentAgentRuns workspaceSlug={workspaceSlug} issueId={issueId} canEdit={canEdit} />
 
           {panel === "branch" && (
             <DevelopmentCreateBranchForm

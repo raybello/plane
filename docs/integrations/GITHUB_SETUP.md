@@ -11,6 +11,7 @@ The instance needs a public **https** `WEB_URL`, because GitHub must reach the w
    - the **GitHub host**: `github.com`, `<name>.ghe.com` or your GitHub Enterprise Server host.
 3. Keep **Allow installing on any account** ticked unless only the owner organization will ever be connected.
 4. Optionally tick **Set up GitHub autolinks automatically**. This needs repository administration permission.
+   Keep **Create branches, draft pull requests and AGENTS.md updates** ticked to grant write access to repository contents; the agent conventions sync in `AGENTS.md` needs it (see `AGENTS.md` in this folder).
 5. Click **Create GitHub App**. GitHub asks you to confirm, creates the App, and sends its keys back to Plane, which stores them encrypted. You land back on the God Mode page.
 6. Click **Turn on**.
 
@@ -23,7 +24,8 @@ The page shows the webhook, callback and setup URLs the App uses. If you'd rathe
 - Repository permissions:
   - read and write: issues, pull requests;
   - read: contents, checks, commit statuses, deployments, merge queues, metadata;
-  - read and write: administration (optional, for autolinks).
+  - read and write: administration (optional, for autolinks);
+  - read and write: contents (optional, instead of read: for creating branches and draft PRs from Plane and for the `AGENTS.md` sync).
 - Organization permissions: read members.
 - Account permissions: read email addresses.
 - Events: issues, issue comment, label, milestone, sub issues, pull request, pull request review, pull request review comment, pull request review thread, push, create, delete, check run, check suite, status, deployment, deployment status, merge group, repository.

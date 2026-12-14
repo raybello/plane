@@ -112,6 +112,7 @@ export type TGitHubSettings = {
   auto_link_on_merge_enabled: boolean;
   auto_create_on_merge_enabled: boolean;
   auto_create_on_merge_project_id: string;
+  agents_md_sync_repositories: string[];
 };
 
 export type TAutoLinkSuggestion = {
@@ -141,8 +142,12 @@ export type TCheckState = "success" | "failure" | "pending" | "neutral";
 
 export type TReviewState = "APPROVED" | "CHANGES_REQUESTED" | "COMMENTED" | "PENDING" | "DISMISSED";
 
+export type TAgentAttribution = { id: string; slug: string; name: string; via?: string };
+
 export type TDevelopmentEntity = {
   id: string;
+  /** The agent that authored this PR, branch or commit (AGENT_PLAN D2). */
+  agent?: TAgentAttribution | null;
   kind: "pull_request" | "branch" | "commit" | "issue" | "deployment";
   number: number | null;
   title: string;
@@ -478,4 +483,246 @@ export type TPullRequestDiffResponse = {
   per_page: number;
   has_more: boolean;
   files: TPullRequestDiffFile[];
+};
+
+// Agent conventions (E1/E2)
+export type TAgentConventionsSyncStatus = {
+  state: "opened" | "updated" | "unchanged" | "up_to_date" | "error";
+  hash?: string;
+  files?: string[];
+  pull_request?: { number: number; url: string } | null;
+  error?: string;
+  synced_at?: string;
+};
+
+export type TAgentConventionsRepository = {
+  id: string;
+  full_name: string;
+  default_branch: string;
+  projects: string[];
+  enabled: boolean;
+  contents_permission: string;
+  status: TAgentConventionsSyncStatus | null;
+};
+
+export type TAgentConventions = {
+  markdown: string;
+  hash: string;
+  base_url: string | null;
+  mcp_url: string;
+  magic_word_mode: "linear" | "plane";
+  branch_name_format: string;
+  create_from_new_enabled: boolean;
+  projects: { identifier: string; name: string; repositories: string[] }[];
+  markers: { start: string; end: string };
+  is_admin: boolean;
+  branch: string;
+  repositories: TAgentConventionsRepository[];
+};
+
+// --- Agent triggers (AGENT_PLAN C1, C3) ---
+
+export type TAgentEventName =
+  | "checks.failed"
+  | "review.changes_requested"
+  | "review.comment"
+  | "pr.merge_conflict"
+  | "work_item.assigned_to_agent"
+  | "work_item.commented";
+
+export type TAgentTargetType = "webhook" | "repository_dispatch" | "workflow_dispatch";
+
+export type TAgentDispatchStatus = "queued" | "sending" | "delivered" | "failed" | "dead" | "skipped";
+
+export type TAgentTriggerSettings = {
+  project_id: string;
+  enabled: boolean;
+  max_dispatches: number;
+  cooldown_seconds: number;
+  needs_human_label: string;
+  updated_at: string | null;
+};
+
+export type TAgentSubscriptionFilters = {
+  repositories: string[];
+  base_branches: string[];
+  agent_only: boolean;
+  agent_ids: string[];
+  labels: string[];
+};
+
+export type TAgentSubscriptionTarget = {
+  url?: string;
+  repository?: string;
+  event_type?: string;
+  workflow?: string;
+  ref?: string;
+};
+
+export type TAgentSubscription = {
+  id: string;
+  project_id: string;
+  name: string;
+  events: TAgentEventName[];
+  filters: TAgentSubscriptionFilters;
+  target_type: TAgentTargetType;
+  target: TAgentSubscriptionTarget;
+  has_secret: boolean;
+  enabled: boolean;
+  created_at: string;
+  updated_at: string;
+  /** Only present right after creating the subscription or rotating its secret. */
+  secret?: string;
+};
+
+export type TAgentSubscriptionPayload = {
+  name?: string;
+  events?: TAgentEventName[];
+  filters?: Partial<TAgentSubscriptionFilters>;
+  target_type?: TAgentTargetType;
+  target?: TAgentSubscriptionTarget;
+  secret?: string;
+  rotate_secret?: boolean;
+  enabled?: boolean;
+};
+
+export type TAgentTriggersOverview = {
+  projects: {
+    id: string;
+    name: string;
+    identifier: string;
+    settings: TAgentTriggerSettings;
+    subscription_count: number;
+    dead_dispatch_count: number;
+  }[];
+  agents: { id: string; name: string; slug: string }[];
+  repositories: string[];
+  events: TAgentEventName[];
+  target_types: TAgentTargetType[];
+};
+
+export type TAgentDispatch = {
+  id: string;
+  project_id: string;
+  subscription: { id: string; name: string; target_type: TAgentTargetType };
+  event: TAgentEventName;
+  status: TAgentDispatchStatus;
+  reason: string;
+  manual: boolean;
+  attempt_number: number;
+  attempts: number;
+  response_status: number | null;
+  last_error: string;
+  work_item: { id: string; identifier: string; name: string } | null;
+  pull_request: { repository: string | null; number: number | null; url: string } | null;
+  agent: { id: string; name: string } | null;
+  created_at: string;
+  updated_at: string;
+  delivered_at: string | null;
+  can_replay: boolean;
+};
+
+export type TAgentDispatchList = {
+  results: TAgentDispatch[];
+  count: number;
+  page: number;
+  per_page: number;
+  total_pages: number;
+};
+
+// --- Agent members, tokens and queue (AGENT_PLAN D1, D3, D4) ---
+
+export type TIntegrationAgent = {
+  id: string;
+  name: string;
+  slug: string;
+  github_logins: string[];
+  is_active: boolean;
+  owner_id: string | null;
+  bot_user: { id: string; display_name: string; avatar_url: string };
+  project_ids: string[];
+  active_token_count: number;
+  created_at: string;
+  updated_at: string;
+};
+
+export type TIntegrationAgentPayload = {
+  name?: string;
+  slug?: string;
+  github_logins?: string[];
+  project_ids?: string[];
+  is_active?: boolean;
+};
+
+export type TAgentTokenScope = "development" | "work_items_read" | "comments";
+
+export type TAgentToken = {
+  id: string;
+  agent_id: string;
+  label: string;
+  token_hint: string;
+  project_ids: string[];
+  scopes: TAgentTokenScope[];
+  created_at: string;
+  expired_at: string | null;
+  last_used: string | null;
+  is_active: boolean;
+  status: "active" | "expired" | "revoked";
+  /** Only present in the response that created the token. */
+  token?: string;
+};
+
+export type TAgentQueuePullRequest = {
+  link_id: string;
+  link_type: TLinkType;
+  repository: string | null;
+  number: number | null;
+  title: string;
+  url: string;
+  state: string;
+  draft: boolean;
+  merged_at: string | null;
+  author_login: string;
+  agent: TAgentAttribution | null;
+  checks: { state: TCheckState; total: number; failed: number; pending: number } | null;
+  reviews: Record<string, { state: TReviewState }>;
+  updated_at: string;
+};
+
+export type TAgentQueueItem = {
+  assignment_id: string;
+  agent: { id: string; name: string; slug: string; bot_user_id: string } | null;
+  reason: string;
+  assigned_at: string;
+  work_item: {
+    id: string;
+    identifier: string;
+    name: string;
+    project_id: string;
+    priority: string;
+    state: { id: string; name: string; group: string } | null;
+  };
+  pull_requests: TAgentQueuePullRequest[];
+};
+
+export type TAgentQueue = {
+  agents: { id: string; name: string; slug: string; bot_user_id: string }[];
+  items: TAgentQueueItem[];
+};
+
+// --- Per-work-item agent runs (AGENT_PLAN C3, F3) ---
+
+export type TAgentLoopState = {
+  settings: TAgentTriggerSettings;
+  needs_human: boolean;
+  counters: {
+    scope: string;
+    pull_request: { repository: string | null; number: number | null } | null;
+    attempts: number;
+    max: number;
+    last_event: string;
+    last_dispatched_at: string | null;
+    capped_at: string | null;
+  }[];
+  recent_dispatches: TAgentDispatch[];
 };

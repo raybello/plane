@@ -5,6 +5,9 @@
 from django.urls import path
 
 from plane.integrations.api import (
+    agent_conventions,
+    agent_triggers,
+    agents,
     automation,
     automations,
     development,
@@ -16,10 +19,18 @@ from plane.integrations.api import (
     smart_linking,
     views,
 )
+from plane.integrations.api import agent_docs
+from plane.integrations.mcp.http import mcp_endpoint
 from plane.integrations.webhooks.views import github_webhook
 
 urlpatterns = [
     path("github/webhook/", github_webhook, name="integrations-github-webhook"),
+    # MCP streamable HTTP (AGENT_PLAN A3); with and without the slash, since MCP clients vary
+    path("mcp/", mcp_endpoint, name="integrations-mcp"),
+    # Agent API docs (AGENT_PLAN E3): OpenAPI document and llms.txt, public.
+    path("openapi.json", agent_docs.openapi_json, name="integrations-openapi"),
+    path("llms.txt", agent_docs.llms, name="integrations-llms"),
+    path("mcp", mcp_endpoint, name="integrations-mcp-noslash"),
     # Instance setup (God Mode)
     path("github/app/", views.GitHubAppAdminEndpoint.as_view(), name="integrations-github-app"),
     path("github/app/manifest/", views.GitHubAppManifestEndpoint.as_view(), name="integrations-github-manifest"),
@@ -257,6 +268,46 @@ urlpatterns = [
         reviews.ProjectPullRequestsEndpoint.as_view(),
         name="integrations-project-pull-requests",
     ),
+    # Agent conventions (E1/E2)
+    path(
+        "workspaces/<str:slug>/github/agent-conventions/",
+        agent_conventions.WorkspaceAgentConventionsEndpoint.as_view(),
+        name="integrations-ws-agent-conventions",
+    ),
+    path(
+        "workspaces/<str:slug>/github/agent-conventions/repositories/<uuid:pk>/",
+        agent_conventions.WorkspaceAgentConventionsRepositoryEndpoint.as_view(),
+        name="integrations-ws-agent-conventions-repository",
+    ),
+    path(
+        "workspaces/<str:slug>/github/agent-conventions/sync/",
+        agent_conventions.WorkspaceAgentConventionsSyncEndpoint.as_view(),
+        name="integrations-ws-agent-conventions-sync",
+    ),
+    # Agent members, scoped tokens and queue (D1, D3, D4)
+    path("workspaces/<str:slug>/agents/", agents.WorkspaceAgentsEndpoint.as_view(), name="integrations-ws-agents"),
+    path(
+        "workspaces/<str:slug>/agents/queue/",
+        agents.WorkspaceAgentQueueEndpoint.as_view(),
+        name="integrations-ws-agent-queue",
+    ),
+    path(
+        "workspaces/<str:slug>/agents/<uuid:pk>/",
+        agents.WorkspaceAgentDetailEndpoint.as_view(),
+        name="integrations-ws-agent",
+    ),
+    path(
+        "workspaces/<str:slug>/agents/<uuid:pk>/tokens/",
+        agents.WorkspaceAgentTokensEndpoint.as_view(),
+        name="integrations-ws-agent-tokens",
+    ),
+    path(
+        "workspaces/<str:slug>/agents/<uuid:pk>/tokens/<uuid:token_id>/",
+        agents.WorkspaceAgentTokenDetailEndpoint.as_view(),
+        name="integrations-ws-agent-token",
+    ),
+    # Agent triggers: subscriptions, loop guards and dispatches (C1, C3)
+    *agent_triggers.urlpatterns,
     # Current user
     path("users/me/github/", views.UserGitHubAccountEndpoint.as_view(), name="integrations-me-github"),
     path("users/me/github/connect/", views.UserGitHubConnectEndpoint.as_view(), name="integrations-me-github-connect"),

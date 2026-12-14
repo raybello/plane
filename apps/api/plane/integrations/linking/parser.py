@@ -20,6 +20,10 @@ plane
     - A bare `ENG-1` in the title, description or branch links as `relates` (reference only).
     - skip / ignore work as above.
 
+Trailers (both modes, descriptions and commit messages; see trailers.py)
+    - `Plane: closes ENG-1` takes the type from the magic word; `Plane: ENG-1` is a reference
+      (contributes). `Plane-Refs: ENG-1, ENG-2` are references. `Plane: skip ENG-1` skips.
+
 Work item URLs (`.../browse/ENG-1/`) count wherever an ID would. `ENG-NEW`
 tokens are reported separately so a later step can create the work item.
 Only identifiers of real projects (passed in) are matched, so "UTF-8" or
@@ -29,6 +33,8 @@ Only identifiers of real projects (passed in) are matched, so "UTF-8" or
 import re
 from dataclasses import dataclass, field
 from typing import Dict, Iterable, List, Optional, Set, Tuple
+
+from plane.integrations.linking.trailers import parse_trailers
 
 CLOSES = "closes"
 CONTRIBUTES = "contributes"
@@ -142,6 +148,28 @@ class ReferenceParser:
                 elif allow_link_words and kind:
                     self._accept(token, kind, source, result)
 
+    def _trailers(self, text: str, source: str, result: ParseResult) -> None:
+        """`Plane:` and `Plane-Refs:` trailers link in both modes; a bare ID is a reference."""
+        trailers = parse_trailers(text)
+        for value in trailers.get("plane", []):
+            typed: Set[str] = set()
+            for match in _MAGIC_RE.finditer(value):
+                kind = _word_type(match.group("word"))
+                for token in self._refs_in(match.group("refs")):
+                    typed.add(token.upper())
+                    if kind == "skip":
+                        key, number = _split(token)
+                        if key in self.identifiers and number != "NEW":
+                            result.skipped.add(f"{key}-{int(number)}")
+                    elif kind:
+                        self._accept(token, kind, source, result)
+            for token in self._refs_in(value):
+                if token.upper() not in typed:
+                    self._accept(token, CONTRIBUTES, source, result)
+        for value in trailers.get("plane-refs", []):
+            for token in self._refs_in(value):
+                self._accept(token, CONTRIBUTES, source, result)
+
     # --- entry points ------------------------------------------------------
     def parse_branch(self, branch: str, result: ParseResult) -> None:
         link_type = CLOSES if self.mode == MODE_LINEAR else RELATES
@@ -177,6 +205,7 @@ class ReferenceParser:
             self._accept(token, CLOSES, "title", result)
 
     def parse_body(self, body: str, result: ParseResult, source: str = "body") -> None:
+        self._trailers(body or "", source, result)
         body = _strip_quotes_and_code(body or "")
         if self.mode == MODE_PLANE:
             bracketed = {m.group("id").upper() for m in _BRACKET_RE.finditer(body)}
@@ -206,6 +235,7 @@ class ReferenceParser:
         """Commit messages always need a magic word (both modes), like Linear's commit linking."""
         result = ParseResult()
         self._magic(_strip_quotes_and_code(message or ""), "commit", result)
+        self._trailers(message or "", "commit", result)
         return result
 
 

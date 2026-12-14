@@ -6,6 +6,14 @@
 
 import { API_BASE_URL } from "@plane/constants";
 import type {
+  TAgentConventions,
+  TAgentConventionsRepository,
+  TAgentDispatch,
+  TAgentDispatchList,
+  TAgentSubscription,
+  TAgentSubscriptionPayload,
+  TAgentTriggerSettings,
+  TAgentTriggersOverview,
   TAutomationExecutionsResponse,
   TAutomationRule,
   TAutomationRuleAction,
@@ -34,6 +42,12 @@ import type {
   TWorkspaceGitHub,
   TWorkspaceResetResult,
   TWorkspaceReviewsResponse,
+  TAgentLoopState,
+  TAgentQueue,
+  TAgentToken,
+  TAgentTokenScope,
+  TIntegrationAgent,
+  TIntegrationAgentPayload,
 } from "@/components/integrations/github/types";
 import { APIService } from "@/services/api.service";
 
@@ -415,6 +429,176 @@ export class GitHubIntegrationService extends APIService {
 
   disconnectMyAccount(): Promise<void> {
     return unwrap(this.delete(`/api/integrations/users/me/github/`));
+  }
+
+  getAgentConventions(workspaceSlug: string, repository?: string): Promise<TAgentConventions> {
+    const suffix = repository ? `?repository=${encodeURIComponent(repository)}` : "";
+    return unwrap(this.get(`/api/integrations/workspaces/${workspaceSlug}/github/agent-conventions/${suffix}`));
+  }
+
+  setAgentConventionsSync(
+    workspaceSlug: string,
+    repositoryId: string,
+    enabled: boolean
+  ): Promise<TAgentConventionsRepository> {
+    return unwrap(
+      this.patch(
+        `/api/integrations/workspaces/${workspaceSlug}/github/agent-conventions/repositories/${repositoryId}/`,
+        {
+          enabled,
+        }
+      )
+    );
+  }
+
+  syncAgentConventions(workspaceSlug: string, repositoryId?: string): Promise<{ repository_ids: string[] }> {
+    return unwrap(
+      this.post(
+        `/api/integrations/workspaces/${workspaceSlug}/github/agent-conventions/sync/`,
+        repositoryId ? { repository_id: repositoryId } : {}
+      )
+    );
+  }
+
+  // --- Agent triggers (C1, C3) ---
+
+  getAgentTriggers(workspaceSlug: string): Promise<TAgentTriggersOverview> {
+    return unwrap(this.get(`/api/integrations/workspaces/${workspaceSlug}/agent-triggers/`));
+  }
+
+  updateAgentTriggerSettings(
+    workspaceSlug: string,
+    projectId: string,
+    data: Partial<Omit<TAgentTriggerSettings, "project_id" | "updated_at">>
+  ): Promise<TAgentTriggerSettings> {
+    return unwrap(
+      this.patch(`/api/integrations/workspaces/${workspaceSlug}/projects/${projectId}/agent-triggers/settings/`, data)
+    );
+  }
+
+  listAgentSubscriptions(workspaceSlug: string, projectId: string): Promise<TAgentSubscription[]> {
+    return unwrap(
+      this.get(`/api/integrations/workspaces/${workspaceSlug}/projects/${projectId}/agent-triggers/subscriptions/`)
+    );
+  }
+
+  createAgentSubscription(
+    workspaceSlug: string,
+    projectId: string,
+    data: TAgentSubscriptionPayload
+  ): Promise<TAgentSubscription> {
+    return unwrap(
+      this.post(
+        `/api/integrations/workspaces/${workspaceSlug}/projects/${projectId}/agent-triggers/subscriptions/`,
+        data
+      )
+    );
+  }
+
+  updateAgentSubscription(
+    workspaceSlug: string,
+    projectId: string,
+    subscriptionId: string,
+    data: TAgentSubscriptionPayload
+  ): Promise<TAgentSubscription> {
+    return unwrap(
+      this.patch(
+        `/api/integrations/workspaces/${workspaceSlug}/projects/${projectId}/agent-triggers/subscriptions/${subscriptionId}/`,
+        data
+      )
+    );
+  }
+
+  deleteAgentSubscription(workspaceSlug: string, projectId: string, subscriptionId: string): Promise<void> {
+    return unwrap(
+      this.delete(
+        `/api/integrations/workspaces/${workspaceSlug}/projects/${projectId}/agent-triggers/subscriptions/${subscriptionId}/`
+      )
+    );
+  }
+
+  listAgentDispatches(
+    workspaceSlug: string,
+    params: { project_id?: string; status?: string; subscription_id?: string; page?: number; per_page?: number }
+  ): Promise<TAgentDispatchList> {
+    const query = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined && value !== "") query.set(key, String(value));
+    });
+    const suffix = query.toString() ? `?${query.toString()}` : "";
+    return unwrap(this.get(`/api/integrations/workspaces/${workspaceSlug}/agent-triggers/dispatches/${suffix}`));
+  }
+
+  replayAgentDispatch(workspaceSlug: string, dispatchId: string): Promise<TAgentDispatch> {
+    return unwrap(
+      this.post(`/api/integrations/workspaces/${workspaceSlug}/agent-triggers/dispatches/${dispatchId}/replay/`)
+    );
+  }
+
+  replayFailedAgentDispatches(workspaceSlug: string, projectId?: string): Promise<{ replayed: number }> {
+    return unwrap(
+      this.post(
+        `/api/integrations/workspaces/${workspaceSlug}/agent-triggers/dispatches/replay-failed/`,
+        projectId ? { project_id: projectId } : {}
+      )
+    );
+  }
+
+  // --- Agent members, tokens and queue (AGENT_PLAN D1, D3, D4) ---
+
+  listAgents(workspaceSlug: string): Promise<TIntegrationAgent[]> {
+    return unwrap(this.get(`/api/integrations/workspaces/${workspaceSlug}/agents/`));
+  }
+
+  createAgent(workspaceSlug: string, data: TIntegrationAgentPayload): Promise<TIntegrationAgent> {
+    return unwrap(this.post(`/api/integrations/workspaces/${workspaceSlug}/agents/`, data));
+  }
+
+  updateAgent(workspaceSlug: string, agentId: string, data: TIntegrationAgentPayload): Promise<TIntegrationAgent> {
+    return unwrap(this.patch(`/api/integrations/workspaces/${workspaceSlug}/agents/${agentId}/`, data));
+  }
+
+  deactivateAgent(workspaceSlug: string, agentId: string): Promise<void> {
+    return unwrap(this.delete(`/api/integrations/workspaces/${workspaceSlug}/agents/${agentId}/`));
+  }
+
+  listAgentTokens(workspaceSlug: string, agentId: string): Promise<TAgentToken[]> {
+    return unwrap(this.get(`/api/integrations/workspaces/${workspaceSlug}/agents/${agentId}/tokens/`));
+  }
+
+  createAgentToken(
+    workspaceSlug: string,
+    agentId: string,
+    data: { project_ids: string[]; scopes?: TAgentTokenScope[]; expires_in_days?: number; label?: string }
+  ): Promise<TAgentToken> {
+    return unwrap(this.post(`/api/integrations/workspaces/${workspaceSlug}/agents/${agentId}/tokens/`, data));
+  }
+
+  revokeAgentToken(workspaceSlug: string, agentId: string, tokenId: string): Promise<void> {
+    return unwrap(this.delete(`/api/integrations/workspaces/${workspaceSlug}/agents/${agentId}/tokens/${tokenId}/`));
+  }
+
+  getAgentQueue(
+    workspaceSlug: string,
+    params: { project_id?: string; agent_id?: string; include_closed?: boolean }
+  ): Promise<TAgentQueue> {
+    const query = new URLSearchParams();
+    if (params.project_id) query.set("project_id", params.project_id);
+    if (params.agent_id) query.set("agent_id", params.agent_id);
+    if (params.include_closed) query.set("include_closed", "true");
+    return unwrap(this.get(`/api/integrations/workspaces/${workspaceSlug}/agents/queue/?${query.toString()}`));
+  }
+
+  // --- Agent runs for one work item (AGENT_PLAN C3, F3) ---
+
+  getAgentRuns(workspaceSlug: string, workItem: string): Promise<TAgentLoopState> {
+    return unwrap(this.get(`/api/integrations/workspaces/${workspaceSlug}/work-items/${workItem}/agent-dispatch/`));
+  }
+
+  rerunAgent(workspaceSlug: string, workItem: string): Promise<TAgentLoopState & { dispatches: unknown[] }> {
+    return unwrap(
+      this.post(`/api/integrations/workspaces/${workspaceSlug}/work-items/${workItem}/agent-dispatch/`, {})
+    );
   }
 }
 

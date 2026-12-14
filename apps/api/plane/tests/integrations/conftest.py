@@ -3,9 +3,12 @@
 # See the LICENSE file for details.
 
 import pytest
+from unittest.mock import patch
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
+from plane.db.models import Issue, Project, ProjectMember, State
+from plane.integrations.agents.members import create_agent
 from plane.integrations.conf import GitHubAppCredentials
 
 WEBHOOK_SECRET = "test-webhook-secret"
@@ -75,3 +78,42 @@ def no_opportunistic_prune():
 
     with patch("plane.integrations.webhooks.views.schedule_prune", return_value=False):
         yield
+
+
+# --- agent members (D1, D3, D4) ---
+
+
+@pytest.fixture
+def no_queue_task():
+    """Work item saves in these tests must not reach the broker."""
+    with patch("plane.integrations.agents.queue.reconcile_agent_assignments.apply_async"):
+        yield
+
+
+@pytest.fixture
+def agent_env(workspace, create_user, settings, no_queue_task):
+    """Two projects (CORE, OTH) with one open item each, and the agent Claude working in CORE."""
+    settings.WEB_URL = "https://plane.example.test"
+    project = Project.objects.create(name="Core", identifier="CORE", workspace=workspace, created_by=create_user)
+    other = Project.objects.create(name="Other", identifier="OTH", workspace=workspace, created_by=create_user)
+    for p in (project, other):
+        ProjectMember.objects.create(project=p, member=create_user, role=20)
+    todo = State.objects.create(name="Todo", project=project, group="unstarted")
+    done = State.objects.create(name="Done", project=project, group="completed")
+    other_todo = State.objects.create(name="Todo", project=other, group="unstarted")
+    issue = Issue.objects.create(name="Build the thing", project=project, state=todo)
+    other_issue = Issue.objects.create(name="Elsewhere", project=other, state=other_todo)
+    agent = create_agent(
+        workspace, name="Claude", github_logins=["Claude[bot]", "@claude-agent"], owner=create_user, projects=[project]
+    )
+    return {
+        "workspace": workspace,
+        "user": create_user,
+        "project": project,
+        "other_project": other,
+        "todo": todo,
+        "done": done,
+        "issue": issue,
+        "other_issue": other_issue,
+        "agent": agent,
+    }

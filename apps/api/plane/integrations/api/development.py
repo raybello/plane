@@ -16,6 +16,7 @@ from plane.integrations.constants import EntityKind, LinkType
 from plane.integrations.github.client import GitHubClient
 from plane.integrations.github.errors import GitHubError, GitHubNotFound
 from plane.integrations.github.linkback import sync_linkback
+from plane.integrations.agents.attribution import describe as describe_attribution
 from plane.integrations.github.pull_requests import upsert_pull_request
 from plane.integrations.linking.service import link_manually, unlink_manually
 from plane.integrations.models import (
@@ -93,6 +94,7 @@ def serialize_link(link):
             "url": entity.url,
             "state": entity.state,
             "author_login": entity.author_login,
+            "agent": describe_attribution(entity),
             "external_id": entity.external_id,
             "repository": entity.repository.full_name if entity.repository_id else None,
             "updated_at": entity.external_updated_at or entity.updated_at,

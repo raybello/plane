@@ -44,13 +44,27 @@ DEFAULTS: Dict[str, Any] = {
     "auto_create_on_merge_enabled": False,
     # Optional default project UUID for auto-create on merge (empty = repository's mapped project).
     "auto_create_on_merge_project_id": "",
+    # Repository ids (IntegrationRepository UUIDs) whose AGENTS.md / CLAUDE.md the App keeps in sync with
+    # the generated "Plane conventions for coding agents" block (agents/agents_md.py). Needs contents: write.
+    "agents_md_sync_repositories": [],
+    # Adding this label to a work item queues it for agents (work_item.assigned_to_agent), like assigning an agent.
+    "agent_ready_label": "agent:ready",
+    "agent_ready_label_enabled": True,
+    # When a registered agent's PR or commit links a work item with no agent assigned, assign the agent too (D2).
+    # The person who dispatched the agent is assigned by auto_assign_author either way, never the bot.
+    "agent_assign_on_pr": True,
+    # AGENT_PLAN F1: when an agent's PR merges, post its Summary/Test plan to the work items and tick the
+    # checklist items the PR body reports as done.
+    "agent_pr_summary_on_merge": False,
+    # AGENT_PLAN F2: `/plane split [KEY-1]` on a PR turns its unchecked task list items into sub-work-items.
+    "pr_split_command_enabled": True,
 }
 
 CHOICES = {"magic_word_mode": {"linear", "plane"}}
 
 
 def get_settings(workspace_id, provider: str = Provider.GITHUB) -> Dict[str, Any]:
-    values = dict(DEFAULTS)
+    values = {key: list(value) if isinstance(value, list) else value for key, value in DEFAULTS.items()}
     for row in IntegrationSetting.objects.filter(workspace_id=workspace_id, provider=provider, key__in=DEFAULTS):
         values[row.key] = row.value.get("value", DEFAULTS[row.key]) if isinstance(row.value, dict) else row.value
     return values
@@ -69,6 +83,10 @@ def update_settings(workspace_id, data: Dict[str, Any], provider: str = Provider
             value = bool(value)
         elif isinstance(default, str):
             value = str(value or "").strip()[:200] or default
+        elif isinstance(default, list):
+            if not isinstance(value, (list, tuple)):
+                raise ValueError(f"{key} must be a list")
+            value = sorted({str(item).strip() for item in value if str(item or "").strip()})[:500]
         if key in CHOICES and value not in CHOICES[key]:
             raise ValueError(f"{key} must be one of {sorted(CHOICES[key])}")
         IntegrationSetting.objects.update_or_create(

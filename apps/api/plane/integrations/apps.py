@@ -14,4 +14,11 @@ class IntegrationsConfig(AppConfig):
     def ready(self):
         # Register the built-in event handlers with the router.
         from plane.integrations import signals  # noqa: F401
+        from plane.integrations.agents import queue  # noqa: F401
         from plane.integrations.github import handlers  # noqa: F401
+
+        # Agent feedback events and their delivery (C1); after the GitHub handlers, so checks are fresh.
+        from plane.integrations.agents import dispatch, feedback  # noqa: F401
+
+        # Agent PR summary on merge and /plane split (F1, F2); after link reconciliation.
+        from plane.integrations.agents import completion  # noqa: F401
