@@ -158,4 +158,10 @@ The upstream Plane MCP server (`plane-mcp-server` / `plane-sdk`) is written agai
   - `…/work-items/<id>/work-item-relations/` (GET grouped by label, POST `{relation_definition_id, relation_definition_type, work_item_ids}`) and `…/work-item-relations/<related_id>/` (DELETE), for CE's other types.
   - `/workspaces/<slug>/work-item-relation-definitions/` lists CE's fixed types as definitions: `relates_to` (relates to), `duplicate` (duplicate of) and `implemented_by` (implemented by / implements). CE has no custom definitions, so creating, editing or deleting one answers 400 and names the built-in types to use.
 
+- **Work logs** (`work_log` tool and `project worklog_summary`), in `plane/integrations/compat/worklogs.py`. CE has no worklog model, so they're stored in `integration_work_logs` (migration `0009_work_logs`). Durations are in minutes, as on Plane Cloud.
+  - `…/work-items/<id>/worklogs/` handles GET (a plain list) and POST `{duration, description?}`. `…/worklogs/<log_id>/` handles PATCH and DELETE.
+  - `…/projects/<project_id>/total-worklogs/` returns `[{issue_id, duration}]`, the total per work item.
+  - Members and admins can log time, and guests can only read. Only the person who logged an entry, or a project admin, may change or delete it. One entry covers at most a week.
+  - Logging works whatever the project's `is_time_tracking_enabled` flag says, because CE has no time-tracking UI to turn it on. Logged time is visible only through the API and MCP.
+
 Tools for Plane Cloud/commercial features (customers, initiatives, releases, milestones, workflows, custom work item types and others) have no CE backend and still return 404.
