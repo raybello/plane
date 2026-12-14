@@ -65,7 +65,8 @@ export class Server {
     this.app.use(compression({ level: env.COMPRESSION_LEVEL, threshold: env.COMPRESSION_THRESHOLD }));
     // Logging middleware
     this.app.use(loggerMiddleware);
-    // Body parsing middleware
+    // Body parsing middleware. API page edits carry the page's whole editor document, larger than the default.
+    this.app.use(/\/documents\/[^/]+\/content\/?$/, express.json({ limit: "25mb" }));
     this.app.use(express.json());
     this.app.use(express.urlencoded({ extended: true }));
     // cors middleware

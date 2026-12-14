@@ -12,14 +12,22 @@
 - `…/pages/<page_id>/archive/`: POST archives the page and its descendants, DELETE restores it (owner or
   project admin).
 
-A description update clears `description_binary`, so CE's live editor rebuilds the document from the new HTML.
+A name or description update is made through the live server as an edit of the page's editor document (see
+`_edit_editor_document`), never by replacing or clearing that document: every browser that opened the page keeps
+a copy and merges it back, so a rebuilt document brings the old text back next to the new. When the live server
+can't make the edit, the update is refused and nothing is saved.
 Workspace-level pages (the wiki) and page collections are Plane Cloud features: those routes answer 400
 saying to pass project_id. CE has no work item <-> page links, so `list_workitem_pages` lists the project's
 pages that mention the work item, and attaching or detaching answers 400.
 """
 
-from typing import Dict
+import base64
+import logging
+from typing import Dict, Optional, Tuple
 
+import requests
+from django.conf import settings
+from django.db import transaction
 from django.db.models import Q
 from django.utils.html import strip_tags
 from rest_framework import status
@@ -32,6 +40,9 @@ from plane.app.views.page.base import unarchive_archive_page_and_descendants
 from plane.bgtasks.page_transaction_task import page_transaction
 from plane.db.models import Issue, Page, PageLog, ProjectMember, UserFavorite
 from plane.utils.content_validator import validate_html_content
+from plane.utils.url import normalize_url_path
+
+logger = logging.getLogger("plane.api")
 
 ADMIN = 20
 WORKSPACE_PAGES = (
@@ -114,6 +125,41 @@ def _description_text(html: str):
     return strip_tags(html or "").strip() or None
 
 
+EDITOR_UNAVAILABLE = (
+    "The page wasn't updated: Plane's live editor server couldn't apply the edit. Nothing was saved; retry later."
+)
+
+
+def _edit_editor_document(page: Page, edit: Dict) -> Tuple[Optional[Dict], Optional[str]]:
+    """Has the live server apply `edit` (description_html and/or name) to the page's editor document.
+
+    The live server edits the copy open editors share when the page is open, else the stored one sent here, as
+    a change on top of the document's history. Returns the resulting document formats, or an error message.
+    """
+    if not settings.LIVE_URL or not settings.LIVE_SERVER_SECRET_KEY:
+        return None, EDITOR_UNAVAILABLE + " (LIVE_BASE_URL and LIVE_SERVER_SECRET_KEY must be set for the API.)"
+    binary = bytes(page.description_binary) if page.description_binary else None
+    try:
+        response = requests.post(
+            normalize_url_path(f"{settings.LIVE_URL}/documents/{page.id}/content/"),
+            json={
+                **edit,
+                "description_binary": base64.b64encode(binary).decode() if binary else None,
+                "current_html": page.description_html,
+                "current_name": page.name,
+            },
+            headers={"live-server-secret-key": settings.LIVE_SERVER_SECRET_KEY},
+            timeout=15,
+        )
+    except requests.RequestException as exc:
+        logger.warning("live server unreachable for page %s: %s", page.id, exc)
+        return None, EDITOR_UNAVAILABLE
+    if response.status_code != 200:
+        logger.warning("live server refused the edit of page %s: %s %s", page.id, response.status_code, response.text)
+        return None, EDITOR_UNAVAILABLE
+    return response.json(), None
+
+
 class ProjectPagesAPIEndpoint(BaseAPIView):
     """GET/POST /api/v1/workspaces/<slug>/projects/<project_id>/pages/"""
 
@@ -192,7 +238,14 @@ class ProjectPageDetailAPIEndpoint(BaseAPIView):
         return Response(serialize(page))
 
     def patch(self, request, slug, project_id, page_id):
-        page = _page(request, slug, project_id, page_id)
+        # Locked so concurrent API edits of a page each build on the previous one's editor document.
+        with transaction.atomic():
+            page = _page(request, slug, project_id, page_id)
+            if page is not None:
+                page = Page.objects.select_for_update().get(pk=page.pk)
+            return self._update(request, page)
+
+    def _update(self, request, page):
         if page is None:
             return _error("Page not found.", status.HTTP_404_NOT_FOUND)
         unlocking = request.data.get("is_locked") is False and len(set(request.data) & set(UPDATABLE)) == 1
@@ -205,14 +258,15 @@ class ProjectPageDetailAPIEndpoint(BaseAPIView):
                 return _error("Only the page owner can change its access.")
             if request.data["access"] not in (Page.PUBLIC_ACCESS, Page.PRIVATE_ACCESS):
                 return _error("access must be 0 (public) or 1 (private).")
-        fields = []
-        old_html = page.description_html
+        updates = {}
         for key in UPDATABLE:
             if key not in request.data or request.data[key] is None:
                 continue
             value = request.data[key]
-            if key == "name" and (not isinstance(value, str) or not value.strip()):
-                return _error("name can't be empty.")
+            if key == "name":
+                if not isinstance(value, str) or not value.strip():
+                    return _error("name can't be empty.")
+                value = value.strip()
             if key == "description_html":
                 if not isinstance(value, str):
                     return _error("description_html must be HTML text.")
@@ -221,16 +275,34 @@ class ProjectPageDetailAPIEndpoint(BaseAPIView):
                     return _error(problem or "description_html isn't valid HTML.")
                 if sanitized is not None:
                     value = sanitized
-            setattr(page, key, value.strip() if key == "name" else value)
-            fields.append(key)
-        if not fields:
+            updates[key] = value
+        if not updates:
             return _error(f"Pass at least one of: {', '.join(UPDATABLE)}.")
-        if "description_html" in fields:
+
+        old_html = page.description_html
+        editor_edit = {
+            key: updates[key]
+            for key in ("description_html", "name")
+            if key in updates and updates[key] != getattr(page, key)
+        }
+        fields = [key for key in updates if key not in ("description_html", "name")]
+        for key in fields:
+            setattr(page, key, updates[key])
+        if editor_edit:
+            document, problem = _edit_editor_document(page, editor_edit)
+            if problem:
+                return _error(problem, status.HTTP_503_SERVICE_UNAVAILABLE)
+            page.description_binary = base64.b64decode(document["description_binary"])
+            page.description_html = document["description_html"]
+            page.description_json = document["description_json"]
             page.description_stripped = _description_text(page.description_html)
-            page.description_binary = None  # CE's live editor rebuilds the document from the HTML
-            fields += ["description_stripped", "description_binary"]
-        page.save(update_fields=fields + ["updated_at"])
-        if "description_html" in fields:
+            fields += ["description_binary", "description_html", "description_json", "description_stripped"]
+            if "name" in editor_edit:
+                page.name = editor_edit["name"]
+                fields.append("name")
+        if fields:
+            page.save(update_fields=fields + ["updated_at"])
+        if "description_html" in editor_edit:
             page_transaction.delay(
                 new_description_html=page.description_html, old_description_html=old_html, page_id=str(page.id)
             )

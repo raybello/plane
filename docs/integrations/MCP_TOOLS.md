@@ -170,7 +170,7 @@ The upstream Plane MCP server (`plane-mcp-server` / `plane-sdk`) is written agai
     - POST takes `{name, description_html, parent_id?, access?, color?, is_locked?}`. The HTML is sanitized like CE's own editor.
   - `…/pages/<page_id>/`:
     - GET.
-    - PUT/PATCH updates the name, description, access, color or lock. Locked or archived pages are refused, and only the owner can change access. A description change clears the stored editor state, so the live editor rebuilds from the new HTML.
+    - PUT/PATCH updates the name, description, access, color or lock. Locked or archived pages are refused, and only the owner can change access. A name or description change is applied by the live server as an edit of the page's editor document, so open editors show it at once and browsers that opened the page earlier don't merge their old copy back in. If the live server can't apply it, the update answers 503 and nothing is saved. The API needs `LIVE_BASE_URL` (for example `http://plane-live:3000`) and `LIVE_SERVER_SECRET_KEY` for this.
     - DELETE needs the page to be archived first, by its owner or a project admin.
   - `…/pages/<page_id>/archive/`: POST archives the page and its sub-pages, and DELETE restores it (owner or project admin).
   - Workspace-level pages (the wiki) and collections are Plane Cloud features. Those routes answer 400 and say to pass `project_id`.
