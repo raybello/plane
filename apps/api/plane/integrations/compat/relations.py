@@ -30,6 +30,7 @@ from plane.api.views.base import BaseAPIView
 from plane.app.permissions import ProjectEntityPermission, WorkspaceEntityPermission
 from plane.bgtasks.issue_activities_task import issue_activity
 from plane.db.models import Issue, IssueAssignee, IssueLabel, IssueRelation, Project
+from plane.integrations.compat.work_items import work_items
 from plane.utils.host import base_host
 
 # API relation type -> (stored relation_type, the URL work item is the stored `issue` side)
@@ -59,7 +60,7 @@ def _error(message: str, code=status.HTTP_400_BAD_REQUEST) -> Response:
 
 
 def _work_item(slug, project_id, work_item_id) -> Optional[Issue]:
-    return Issue.issue_objects.filter(pk=work_item_id, project_id=project_id, workspace__slug=slug).first()
+    return work_items().filter(pk=work_item_id, project_id=project_id, workspace__slug=slug).first()
 
 
 def _serialize(issues: List[Issue], relation_types: Dict) -> List[Dict]:
@@ -116,7 +117,7 @@ def _targets(slug, work_item_id, ids) -> Tuple[Optional[List[Issue]], Optional[R
         return None, _error("work_item_ids must be a non-empty list of work item ids.")
     try:
         wanted = {str(value) for value in ids}
-        issues = list(Issue.issue_objects.filter(workspace__slug=slug, pk__in=wanted).exclude(pk=work_item_id))
+        issues = list(work_items().filter(workspace__slug=slug, pk__in=wanted).exclude(pk=work_item_id))
     except Exception:  # noqa: BLE001 - malformed UUIDs
         return None, _error("work_item_ids must be work item UUIDs.")
     missing = wanted - {str(issue.id) for issue in issues} - {str(work_item_id)}
