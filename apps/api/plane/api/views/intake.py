@@ -545,3 +545,43 @@ class IntakeIssueDetailAPIEndpoint(BaseAPIView):
 
         intake_issue.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+TRIAGE_FIELDS = ("status", "snoozed_till", "duplicate_to")
+
+
+class IntakeIssueStatusAPIEndpoint(IntakeIssueDetailAPIEndpoint):
+    """Triage decision for an intake work item: accept, decline, snooze or mark as duplicate.
+
+    `PATCH .../intake-issues/<issue_id>/status/` is the route the Plane SDK and MCP server use for every
+    triage update. Without it, CE answered 404 to each accept. Only the triage fields are applied; the
+    permission checks and state transition are the detail endpoint's. `issue_id` may be the work item
+    id (the `issue` field of an intake record) or, as a convenience for API clients, the intake record id.
+    """
+
+    def patch(self, request, slug, project_id, issue_id):
+        intake_issue = (
+            IntakeIssue.objects.filter(workspace__slug=slug, project_id=project_id)
+            .filter(Q(issue_id=issue_id) | Q(pk=issue_id))
+            .order_by("-created_at")
+            .first()
+        )
+        if intake_issue is None:
+            return Response(
+                {
+                    "error": "No intake work item with this id in the project. Pass the work item id (the "
+                    "`issue` field of an intake record from the list endpoint) or the intake record id."
+                },
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        if not any(field in request.data for field in TRIAGE_FIELDS):
+            return Response(
+                {
+                    "error": "Pass status (-2 pending, -1 declined, 0 snoozed, 1 accepted, 2 duplicate), "
+                    "snoozed_till or duplicate_to."
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        for key in [key for key in request.data.keys() if key not in TRIAGE_FIELDS]:
+            request.data.pop(key)
+        return super().patch(request, slug, project_id, intake_issue.issue_id)
