@@ -4,10 +4,12 @@
 
 """CE compatibility routes for the MCP `page` tool (project pages)."""
 
+import base64
 import uuid
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
+import requests
 from rest_framework.test import APIClient
 
 from plane.db.models import APIToken, Issue, Page, PageLog, Project, ProjectMember, ProjectPage, User, WorkspaceMember
@@ -22,6 +24,28 @@ def _fresh_throttle(fresh_api_throttle):
 def no_tasks():
     with patch("plane.integrations.compat.pages.page_transaction.delay") as delay:
         yield delay
+
+
+@pytest.fixture(autouse=True)
+def live(settings):
+    """Stands in for the live server's page-edit endpoint: echoes the edit as the edited editor document."""
+    settings.LIVE_URL = "http://live.test/live/"
+    settings.LIVE_SERVER_SECRET_KEY = "secret"
+
+    def apply(url, json, headers, timeout):
+        assert headers == {"live-server-secret-key": "secret"}
+        response = MagicMock(status_code=200)
+        html = json.get("description_html", json["current_html"])
+        response.json.return_value = {
+            "live": False,
+            "description_binary": base64.b64encode(f"doc:{html}|{json.get('name')}".encode()).decode(),
+            "description_html": html,
+            "description_json": {"type": "doc"},
+        }
+        return response
+
+    with patch("plane.integrations.compat.pages.requests.post", side_effect=apply) as post:
+        yield post
 
 
 @pytest.fixture
@@ -67,10 +91,9 @@ class TestProjectPages:
 
         assert api_key_client.get(f"{base}{page['id']}/").data["name"] == "Spec"
 
-        Page.objects.filter(pk=page["id"]).update(description_binary=b"stale")
         updated = api_key_client.put(f"{base}{page['id']}/", {"description_html": "<p>New</p>"}, format="json")
         assert updated.status_code == 200 and updated.data["description_html"] == "<p>New</p>"
-        assert Page.objects.get(pk=page["id"]).description_binary is None
+        assert bytes(Page.objects.get(pk=page["id"]).description_binary) == b"doc:<p>New</p>|None"
         assert no_tasks.call_count == 3
 
         # Delete needs an archived page; archiving covers descendants.
@@ -83,6 +106,52 @@ class TestProjectPages:
         api_key_client.post(f"{base}{page['id']}/archive/")
         assert api_key_client.delete(f"{base}{page['id']}/").status_code == 204
         assert not Page.objects.filter(pk=page["id"]).exists()
+
+    def test_edits_build_on_the_stored_editor_document(self, api_key_client, env, live):
+        """Clearing or rebuilding the editor document makes browsers that opened the page merge their old copy
+        back next to the new text, so every name/description edit goes through the live server's edit."""
+        base = env["base"]
+        page = api_key_client.post(base, {"name": "Index", "description_html": "<p>Old</p>"}, format="json").data
+        Page.objects.filter(pk=page["id"]).update(description_binary=b"history")
+        url = f"{base}{page['id']}/"
+
+        assert api_key_client.patch(url, {"description_html": "<p>New</p>"}, format="json").status_code == 200
+        sent = live.call_args.kwargs
+        assert live.call_args.args[0] == f"http://live.test/live/documents/{page['id']}/content/"
+        assert sent["json"]["description_binary"] == base64.b64encode(b"history").decode()
+        assert sent["json"]["description_html"] == "<p>New</p>" and "name" not in sent["json"]
+        stored = Page.objects.get(pk=page["id"])
+        assert bytes(stored.description_binary) == b"doc:<p>New</p>|None"
+        assert stored.description_json == {"type": "doc"} and stored.description_stripped == "New"
+
+        assert api_key_client.patch(url, {"name": "Renamed"}, format="json").status_code == 200
+        assert live.call_args.kwargs["json"]["name"] == "Renamed"
+        assert live.call_args.kwargs["json"]["description_binary"] == base64.b64encode(b"doc:<p>New</p>|None").decode()
+        assert Page.objects.get(pk=page["id"]).name == "Renamed"
+
+        calls = live.call_count
+        assert api_key_client.patch(url, {"color": "#fff", "name": "Renamed"}, format="json").status_code == 200
+        assert live.call_count == calls  # nothing in the editor document changed
+
+    @pytest.mark.parametrize("failure", ["unreachable", "error", "unconfigured"])
+    def test_edit_is_refused_when_the_live_server_cannot_apply_it(self, api_key_client, env, live, settings, failure):
+        base = env["base"]
+        page = api_key_client.post(base, {"name": "Index", "description_html": "<p>Old</p>"}, format="json").data
+        Page.objects.filter(pk=page["id"]).update(description_binary=b"history")
+        if failure == "unreachable":
+            live.side_effect = requests.ConnectionError("down")
+        elif failure == "error":
+            live.side_effect = lambda *a, **k: MagicMock(status_code=500, text="boom")
+        else:
+            settings.LIVE_URL = None
+
+        response = api_key_client.patch(
+            f"{base}{page['id']}/", {"description_html": "<p>New</p>", "color": "#fff"}, format="json"
+        )
+        assert response.status_code == 503 and "Nothing was saved" in response.data["error"]
+        stored = Page.objects.get(pk=page["id"])
+        assert stored.description_html == "<p>Old</p>" and bytes(stored.description_binary) == b"history"
+        assert stored.color != "#fff"
 
     def test_html_is_sanitised_and_locked_pages_refuse_edits(self, api_key_client, env):
         base = env["base"]
