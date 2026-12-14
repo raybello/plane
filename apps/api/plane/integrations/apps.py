@@ -16,3 +16,6 @@ class IntegrationsConfig(AppConfig):
         from plane.integrations import signals  # noqa: F401
         from plane.integrations.agents import queue  # noqa: F401
         from plane.integrations.github import handlers  # noqa: F401
+
+        # Agent feedback events and their delivery (C1); after the GitHub handlers, so checks are fresh.
+        from plane.integrations.agents import dispatch, feedback  # noqa: F401

@@ -6,6 +6,7 @@ from django.urls import path
 
 from plane.integrations.api import (
     agent_conventions,
+    agent_triggers,
     agents,
     automation,
     automations,
@@ -301,6 +302,8 @@ urlpatterns = [
         agents.WorkspaceAgentTokenDetailEndpoint.as_view(),
         name="integrations-ws-agent-token",
     ),
+    # Agent triggers: subscriptions, loop guards and dispatches (C1, C3)
+    *agent_triggers.urlpatterns,
     # Current user
     path("users/me/github/", views.UserGitHubAccountEndpoint.as_view(), name="integrations-me-github"),
     path("users/me/github/connect/", views.UserGitHubConnectEndpoint.as_view(), name="integrations-me-github-connect"),

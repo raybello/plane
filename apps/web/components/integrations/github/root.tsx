@@ -14,6 +14,7 @@ import { cn } from "@plane/utils";
 import { githubIntegrationService } from "@/services/integrations/github-integration.service";
 // local
 import { GitHubAgentConventions } from "./agent-conventions";
+import { GitHubAgentDispatchLog, GitHubAgentTriggers } from "./agent-triggers";
 import { GitHubPullRequestAutomation } from "./automation";
 import { GitHubAutomationRules } from "./automations";
 import { GitHubInstallations } from "./installations";
@@ -36,6 +37,7 @@ type TIntegrationTab =
   | "preferences"
   | "automations"
   | "agent-conventions"
+  | "agent-triggers"
   | "issue-sync"
   | "people"
   | "operations";
@@ -68,6 +70,7 @@ export function GitHubIntegrationRoot({ workspaceSlug }: { workspaceSlug: string
       items.push({ id: "automations", label: "Automations" });
       items.push({ id: "agent-conventions", label: "Agent conventions" });
       if (isAdmin) {
+        items.push({ id: "agent-triggers", label: "Agent triggers" });
         items.push({ id: "issue-sync", label: "Issue sync" });
         items.push({ id: "people", label: "People" });
         items.push({ id: "operations", label: "Operations" });
@@ -193,6 +196,10 @@ export function GitHubIntegrationRoot({ workspaceSlug }: { workspaceSlug: string
           <GitHubAgentConventions workspaceSlug={workspaceSlug} />
         )}
 
+        {activeTab === "agent-triggers" && data.is_admin && data.installations.length > 0 && (
+          <GitHubAgentTriggers workspaceSlug={workspaceSlug} />
+        )}
+
         {activeTab === "issue-sync" && data.is_admin && data.installations.length > 0 && (
           <GitHubIssueSync workspaceSlug={workspaceSlug} />
         )}
@@ -204,6 +211,12 @@ export function GitHubIntegrationRoot({ workspaceSlug }: { workspaceSlug: string
         {activeTab === "operations" && data.is_admin && data.installations.length > 0 && (
           <>
             <GitHubSyncErrors workspaceSlug={workspaceSlug} />
+            <GitHubAgentDispatchLog
+              workspaceSlug={workspaceSlug}
+              failedOnly
+              title="Failed agent dispatches"
+              description="Agent trigger deliveries that failed or ran out of retries. Replay them once the target is fixed."
+            />
             <GitHubWorkspaceReset workspaceSlug={workspaceSlug} onReset={refresh} />
           </>
         )}
