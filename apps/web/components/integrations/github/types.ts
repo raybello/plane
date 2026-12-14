@@ -515,3 +515,113 @@ export type TAgentConventions = {
   branch: string;
   repositories: TAgentConventionsRepository[];
 };
+
+// --- Agent triggers (AGENT_PLAN C1, C3) ---
+
+export type TAgentEventName =
+  | "checks.failed"
+  | "review.changes_requested"
+  | "review.comment"
+  | "pr.merge_conflict"
+  | "work_item.assigned_to_agent"
+  | "work_item.commented";
+
+export type TAgentTargetType = "webhook" | "repository_dispatch" | "workflow_dispatch";
+
+export type TAgentDispatchStatus = "queued" | "sending" | "delivered" | "failed" | "dead" | "skipped";
+
+export type TAgentTriggerSettings = {
+  project_id: string;
+  enabled: boolean;
+  max_dispatches: number;
+  cooldown_seconds: number;
+  needs_human_label: string;
+  updated_at: string | null;
+};
+
+export type TAgentSubscriptionFilters = {
+  repositories: string[];
+  base_branches: string[];
+  agent_only: boolean;
+  agent_ids: string[];
+  labels: string[];
+};
+
+export type TAgentSubscriptionTarget = {
+  url?: string;
+  repository?: string;
+  event_type?: string;
+  workflow?: string;
+  ref?: string;
+};
+
+export type TAgentSubscription = {
+  id: string;
+  project_id: string;
+  name: string;
+  events: TAgentEventName[];
+  filters: TAgentSubscriptionFilters;
+  target_type: TAgentTargetType;
+  target: TAgentSubscriptionTarget;
+  has_secret: boolean;
+  enabled: boolean;
+  created_at: string;
+  updated_at: string;
+  /** Only present right after creating the subscription or rotating its secret. */
+  secret?: string;
+};
+
+export type TAgentSubscriptionPayload = {
+  name?: string;
+  events?: TAgentEventName[];
+  filters?: Partial<TAgentSubscriptionFilters>;
+  target_type?: TAgentTargetType;
+  target?: TAgentSubscriptionTarget;
+  secret?: string;
+  rotate_secret?: boolean;
+  enabled?: boolean;
+};
+
+export type TAgentTriggersOverview = {
+  projects: {
+    id: string;
+    name: string;
+    identifier: string;
+    settings: TAgentTriggerSettings;
+    subscription_count: number;
+    dead_dispatch_count: number;
+  }[];
+  agents: { id: string; name: string; slug: string }[];
+  repositories: string[];
+  events: TAgentEventName[];
+  target_types: TAgentTargetType[];
+};
+
+export type TAgentDispatch = {
+  id: string;
+  project_id: string;
+  subscription: { id: string; name: string; target_type: TAgentTargetType };
+  event: TAgentEventName;
+  status: TAgentDispatchStatus;
+  reason: string;
+  manual: boolean;
+  attempt_number: number;
+  attempts: number;
+  response_status: number | null;
+  last_error: string;
+  work_item: { id: string; identifier: string; name: string } | null;
+  pull_request: { repository: string | null; number: number | null; url: string } | null;
+  agent: { id: string; name: string } | null;
+  created_at: string;
+  updated_at: string;
+  delivered_at: string | null;
+  can_replay: boolean;
+};
+
+export type TAgentDispatchList = {
+  results: TAgentDispatch[];
+  count: number;
+  page: number;
+  per_page: number;
+  total_pages: number;
+};

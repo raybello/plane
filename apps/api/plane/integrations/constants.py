@@ -143,6 +143,23 @@ class AgentAssignmentReason(models.TextChoices):
     LABEL = "label", "Agent-ready label"
 
 
+class AgentTargetType(models.TextChoices):
+    """Where an agent subscription delivers its events (C1)."""
+
+    WEBHOOK = "webhook", "Signed HTTPS webhook"
+    REPOSITORY_DISPATCH = "repository_dispatch", "GitHub repository_dispatch"
+    WORKFLOW_DISPATCH = "workflow_dispatch", "GitHub workflow_dispatch"
+
+
+class AgentDispatchStatus(models.TextChoices):
+    QUEUED = "queued", "Queued"
+    SENDING = "sending", "Sending"
+    DELIVERED = "delivered", "Delivered"
+    FAILED = "failed", "Failed (will retry)"
+    DEAD = "dead", "Failed permanently"
+    SKIPPED = "skipped", "Skipped by a loop guard"
+
+
 BOT_TYPE_GITHUB = "GITHUB_INTEGRATION"
 BOT_TYPE_AGENT = "INTEGRATION_AGENT"
 

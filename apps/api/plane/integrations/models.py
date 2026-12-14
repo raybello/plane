@@ -18,6 +18,8 @@ from django.db import models
 from plane.integrations.constants import (
     AccountType,
     AgentAssignmentReason,
+    AgentDispatchStatus,
+    AgentTargetType,
     AutomationExecutionStatus,
     AutomationTrigger,
     DeliveryStatus,
@@ -580,3 +582,119 @@ class IntegrationAgentAssignment(IntegrationBaseModel):
             ),
         ]
         indexes = [models.Index(fields=["workspace", "released_at"], name="integration_agent_asg_ws_idx")]
+
+
+class IntegrationAgentTriggerSettings(IntegrationBaseModel):
+    """Per-project switch and loop guards for agent subscriptions (C1, C3). Off until an admin enables it."""
+
+    workspace = models.ForeignKey("db.Workspace", on_delete=models.CASCADE, related_name="+")
+    project = models.OneToOneField("db.Project", on_delete=models.CASCADE, related_name="integration_agent_triggers")
+    enabled = models.BooleanField(default=False)
+    # Automatic dispatches per PR (or per work item, for events without a PR) before a human must step in.
+    max_dispatches = models.PositiveIntegerField(default=3)
+    # Minimum seconds between two automatic dispatches for the same PR or work item.
+    cooldown_seconds = models.PositiveIntegerField(default=300)
+    # Added to the work item (and created in the project if missing) when the cap is reached.
+    needs_human_label = models.CharField(max_length=255, default="needs-human")
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+
+    class Meta:
+        db_table = "integration_agent_trigger_settings"
+
+
+class IntegrationAgentSubscription(IntegrationBaseModel):
+    """(events, filters, target): where a project's agent events are delivered (C1)."""
+
+    workspace = models.ForeignKey("db.Workspace", on_delete=models.CASCADE, related_name="+")
+    project = models.ForeignKey("db.Project", on_delete=models.CASCADE, related_name="integration_agent_subscriptions")
+    name = models.CharField(max_length=255)
+    # agents.events names
+    events = models.JSONField(default=list, blank=True)
+    # {"repositories": [...], "base_branches": [...], "agent_only": bool, "agent_ids": [...], "labels": [...]}
+    filters = models.JSONField(default=dict, blank=True)
+    target_type = models.CharField(max_length=32, choices=AgentTargetType.choices)
+    # webhook: {"url"}; repository_dispatch: {"repository", "event_type"};
+    # workflow_dispatch: {"repository", "workflow", "ref"}
+    target = models.JSONField(default=dict, blank=True)
+    # HMAC-SHA256 signing secret of a webhook target, encrypted with crypto.encrypt_secret.
+    secret = models.TextField(blank=True, default="")
+    enabled = models.BooleanField(default=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+
+    class Meta:
+        db_table = "integration_agent_subscriptions"
+        ordering = ("created_at",)
+        indexes = [models.Index(fields=["project", "enabled"], name="integ_agent_sub_proj_idx")]
+
+    def __str__(self):
+        return f"{self.name} ({self.target_type})"
+
+
+class IntegrationAgentLoopCounter(IntegrationBaseModel):
+    """Automatic dispatches so far for one PR of a work item, or for the work item itself (C3).
+
+    scope_key is "pr:<entity id>" for events about a pull request and "item" otherwise."""
+
+    workspace = models.ForeignKey("db.Workspace", on_delete=models.CASCADE, related_name="+")
+    project = models.ForeignKey("db.Project", on_delete=models.CASCADE, related_name="+")
+    issue = models.ForeignKey("db.Issue", on_delete=models.CASCADE, related_name="integration_agent_loop_counters")
+    entity = models.ForeignKey(ExternalEntity, on_delete=models.CASCADE, null=True, blank=True, related_name="+")
+    scope_key = models.CharField(max_length=64)
+    attempts = models.PositiveIntegerField(default=0)
+    last_event = models.CharField(max_length=64, blank=True, default="")
+    last_dispatched_at = models.DateTimeField(null=True, blank=True)
+    # Set when the cap was reached (label added, comment posted); cleared by a reset.
+    capped_at = models.DateTimeField(null=True, blank=True)
+    reset_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "integration_agent_loop_counters"
+        constraints = [
+            models.UniqueConstraint(fields=["issue", "scope_key"], name="integration_agent_loop_counter_unique")
+        ]
+
+
+class IntegrationAgentDispatch(IntegrationBaseModel):
+    """One delivery of an agent event to one subscription target: the dispatch log (C1, C3).
+
+    event_data keeps what the event carried, so a replay or a manual re-run can rebuild the payload;
+    payload is what was (or will be) sent."""
+
+    workspace = models.ForeignKey("db.Workspace", on_delete=models.CASCADE, related_name="+")
+    project = models.ForeignKey("db.Project", on_delete=models.CASCADE, related_name="+")
+    subscription = models.ForeignKey(IntegrationAgentSubscription, on_delete=models.CASCADE, related_name="dispatches")
+    issue = models.ForeignKey("db.Issue", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    entity = models.ForeignKey(ExternalEntity, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    agent = models.ForeignKey(IntegrationAgent, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    event = models.CharField(max_length=64)
+    event_data = models.JSONField(default=dict, blank=True)
+    status = models.CharField(max_length=16, choices=AgentDispatchStatus.choices, default=AgentDispatchStatus.QUEUED)
+    # Why a dispatch was skipped (cooldown, cap), in plain words.
+    reason = models.CharField(max_length=255, blank=True, default="")
+    manual = models.BooleanField(default=False)
+    triggered_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    # Which automatic attempt this was for its loop counter (0 for manual runs and skipped events).
+    attempt_number = models.PositiveIntegerField(default=0)
+    attempts = models.PositiveIntegerField(default=0)
+    response_status = models.IntegerField(null=True, blank=True)
+    last_error = models.TextField(blank=True, default="")
+    payload = models.JSONField(default=dict, blank=True)
+    delivered_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "integration_agent_dispatches"
+        ordering = ("-created_at",)
+        indexes = [
+            models.Index(fields=["project", "created_at"], name="integ_agent_disp_proj_idx"),
+            models.Index(fields=["workspace", "status"], name="integ_agent_disp_stat_idx"),
+            models.Index(fields=["issue", "created_at"], name="integ_agent_disp_issue_idx"),
+        ]
+
+    def __str__(self):
+        return f"{self.event} -> {self.subscription_id} [{self.status}]"

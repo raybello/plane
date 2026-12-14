@@ -8,8 +8,8 @@ emit() never runs handlers inline: they run after the surrounding database trans
 (immediately when there is none), so a rolled-back change never notifies anyone. A failing
 handler is logged and never breaks the caller or the other handlers.
 
-Handlers receive one AgentEvent. Subscribe to "*" to receive every event. Until track C adds
-delivery targets, the only built-in subscriber logs each event.
+Handlers receive one AgentEvent. Subscribe to "*" to receive every event. Built-in subscribers log
+each event and deliver it to the project's agent subscriptions (agents/dispatch.py).
 """
 
 import logging

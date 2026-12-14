@@ -8,6 +8,12 @@ import { API_BASE_URL } from "@plane/constants";
 import type {
   TAgentConventions,
   TAgentConventionsRepository,
+  TAgentDispatch,
+  TAgentDispatchList,
+  TAgentSubscription,
+  TAgentSubscriptionPayload,
+  TAgentTriggerSettings,
+  TAgentTriggersOverview,
   TAutomationExecutionsResponse,
   TAutomationRule,
   TAutomationRuleAction,
@@ -444,6 +450,90 @@ export class GitHubIntegrationService extends APIService {
       this.post(
         `/api/integrations/workspaces/${workspaceSlug}/github/agent-conventions/sync/`,
         repositoryId ? { repository_id: repositoryId } : {}
+      )
+    );
+  }
+
+  // --- Agent triggers (C1, C3) ---
+
+  getAgentTriggers(workspaceSlug: string): Promise<TAgentTriggersOverview> {
+    return unwrap(this.get(`/api/integrations/workspaces/${workspaceSlug}/agent-triggers/`));
+  }
+
+  updateAgentTriggerSettings(
+    workspaceSlug: string,
+    projectId: string,
+    data: Partial<Omit<TAgentTriggerSettings, "project_id" | "updated_at">>
+  ): Promise<TAgentTriggerSettings> {
+    return unwrap(
+      this.patch(`/api/integrations/workspaces/${workspaceSlug}/projects/${projectId}/agent-triggers/settings/`, data)
+    );
+  }
+
+  listAgentSubscriptions(workspaceSlug: string, projectId: string): Promise<TAgentSubscription[]> {
+    return unwrap(
+      this.get(`/api/integrations/workspaces/${workspaceSlug}/projects/${projectId}/agent-triggers/subscriptions/`)
+    );
+  }
+
+  createAgentSubscription(
+    workspaceSlug: string,
+    projectId: string,
+    data: TAgentSubscriptionPayload
+  ): Promise<TAgentSubscription> {
+    return unwrap(
+      this.post(
+        `/api/integrations/workspaces/${workspaceSlug}/projects/${projectId}/agent-triggers/subscriptions/`,
+        data
+      )
+    );
+  }
+
+  updateAgentSubscription(
+    workspaceSlug: string,
+    projectId: string,
+    subscriptionId: string,
+    data: TAgentSubscriptionPayload
+  ): Promise<TAgentSubscription> {
+    return unwrap(
+      this.patch(
+        `/api/integrations/workspaces/${workspaceSlug}/projects/${projectId}/agent-triggers/subscriptions/${subscriptionId}/`,
+        data
+      )
+    );
+  }
+
+  deleteAgentSubscription(workspaceSlug: string, projectId: string, subscriptionId: string): Promise<void> {
+    return unwrap(
+      this.delete(
+        `/api/integrations/workspaces/${workspaceSlug}/projects/${projectId}/agent-triggers/subscriptions/${subscriptionId}/`
+      )
+    );
+  }
+
+  listAgentDispatches(
+    workspaceSlug: string,
+    params: { project_id?: string; status?: string; subscription_id?: string; page?: number; per_page?: number }
+  ): Promise<TAgentDispatchList> {
+    const query = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined && value !== "") query.set(key, String(value));
+    });
+    const suffix = query.toString() ? `?${query.toString()}` : "";
+    return unwrap(this.get(`/api/integrations/workspaces/${workspaceSlug}/agent-triggers/dispatches/${suffix}`));
+  }
+
+  replayAgentDispatch(workspaceSlug: string, dispatchId: string): Promise<TAgentDispatch> {
+    return unwrap(
+      this.post(`/api/integrations/workspaces/${workspaceSlug}/agent-triggers/dispatches/${dispatchId}/replay/`)
+    );
+  }
+
+  replayFailedAgentDispatches(workspaceSlug: string, projectId?: string): Promise<{ replayed: number }> {
+    return unwrap(
+      this.post(
+        `/api/integrations/workspaces/${workspaceSlug}/agent-triggers/dispatches/replay-failed/`,
+        projectId ? { project_id: projectId } : {}
       )
     );
   }
