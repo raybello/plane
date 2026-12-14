@@ -36,7 +36,7 @@ function FilterChip({ label, onRemove }: { label: string; onRemove: () => void }
         type="button"
         aria-label={`Remove filter ${label}`}
         onClick={onRemove}
-        className="rounded-full p-0.5 text-tertiary hover:bg-layer-2 hover:text-primary"
+        className="rounded-full p-0.5 text-tertiary hover:bg-layer-2 hover:text-primary pointer-coarse:p-1"
       >
         <CloseOutline className="size-3" />
       </button>

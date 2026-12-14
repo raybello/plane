@@ -19,7 +19,7 @@ import {
   WorkItemsOutline,
 } from "@makeplane/propel/icons";
 import { Tooltip } from "@makeplane/propel/components/tooltip";
-import { calculateTimeAgo, cn } from "@plane/utils";
+import { calculateTimeAgo, calculateTimeAgoShort, cn } from "@plane/utils";
 // local
 import type { TDevelopmentLink } from "../types";
 
@@ -65,9 +65,12 @@ function EntityIcon({ link }: { link: TDevelopmentLink }) {
   return <GitPullRequestOutline className={className} />;
 }
 
-function Pill({ className, children }: { className: string; children: ReactNode }) {
+function Pill({ className, children, title }: { className: string; children: ReactNode; title?: string }) {
   return (
-    <span className={cn("inline-flex shrink-0 items-center rounded-sm px-1.5 py-px text-caption-sm-medium", className)}>
+    <span
+      title={title}
+      className={cn("inline-flex shrink-0 items-center rounded-sm px-1.5 py-px text-caption-sm-medium", className)}
+    >
       {children}
     </span>
   );
@@ -123,9 +126,18 @@ export function DevelopmentEntityRow({ link, canEdit, onUnlink, onViewDiff }: Pr
           >
             {title}
           </a>
-          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-caption-sm-regular text-tertiary">
+          <div className="mt-1 flex min-w-0 items-center gap-1.5 text-caption-sm-regular whitespace-nowrap text-tertiary">
             {isPullRequest && stateStyle && <Pill className={stateStyle.pill}>{stateStyle.label}</Pill>}
-            <Pill className="border border-subtle text-secondary">{LINK_LABEL[link.link_type] ?? link.link_type}</Pill>
+            <Pill
+              className="border border-subtle text-secondary"
+              title={
+                link.sync?.last_synced_at && !link.sync.last_error
+                  ? `Synced with GitHub ${calculateTimeAgo(link.sync.last_synced_at)}`
+                  : undefined
+              }
+            >
+              {LINK_LABEL[link.link_type] ?? link.link_type}
+            </Pill>
             {reference && (
               <span
                 className="font-mono min-w-0 truncate"
@@ -138,7 +150,11 @@ export function DevelopmentEntityRow({ link, canEdit, onUnlink, onViewDiff }: Pr
                 {reference}
               </span>
             )}
-            {entity.updated_at && <span className="shrink-0">· {calculateTimeAgo(entity.updated_at)}</span>}
+            {entity.updated_at && (
+              <span className="shrink-0" title={calculateTimeAgo(entity.updated_at)}>
+                · {calculateTimeAgoShort(entity.updated_at)}
+              </span>
+            )}
           </div>
         </div>
         {canEdit && (
@@ -146,7 +162,7 @@ export function DevelopmentEntityRow({ link, canEdit, onUnlink, onViewDiff }: Pr
             <button
               type="button"
               aria-label={`Unlink ${title}`}
-              className="-m-1 shrink-0 rounded-sm p-1 text-tertiary transition-opacity hover:bg-layer-2 hover:text-danger-primary focus-visible:opacity-100 pointer-fine:opacity-0 pointer-fine:group-hover/entity:opacity-100"
+              className="-m-1 shrink-0 rounded-sm p-1 text-tertiary transition-opacity hover:bg-layer-2 hover:text-danger-primary focus-visible:opacity-100 pointer-coarse:p-1.5 pointer-fine:opacity-0 pointer-fine:group-hover/entity:opacity-100"
               onClick={() => onUnlink(link)}
             >
               <UnlinkOutline className="size-3.5" />
@@ -187,18 +203,14 @@ export function DevelopmentEntityRow({ link, canEdit, onUnlink, onViewDiff }: Pr
         </div>
       )}
 
-      {link.sync && (
+      {link.sync && (link.sync.last_error || !link.sync.last_synced_at) && (
         <div
           className={cn(
             "px-2.5 pb-2 pl-8.5 text-caption-sm-regular",
             link.sync.last_error ? "text-danger-primary" : "text-tertiary"
           )}
         >
-          {link.sync.last_error
-            ? `Sync failed: ${link.sync.last_error}`
-            : link.sync.last_synced_at
-              ? `Synced with GitHub · ${calculateTimeAgo(link.sync.last_synced_at)}`
-              : "Syncing with GitHub…"}
+          {link.sync.last_error ? `Sync failed: ${link.sync.last_error}` : "Syncing with GitHub…"}
         </div>
       )}
 

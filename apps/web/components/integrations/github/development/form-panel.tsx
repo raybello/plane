@@ -29,7 +29,7 @@ export function DevelopmentFormPanel({
           type="button"
           aria-label="Close"
           onClick={onClose}
-          className="-m-1 rounded-sm p-1 text-tertiary hover:bg-layer-2 hover:text-primary"
+          className="-m-1 rounded-sm p-1 text-tertiary hover:bg-layer-2 hover:text-primary pointer-coarse:p-1.5"
         >
           <CloseOutline className="size-3.5" />
         </button>
