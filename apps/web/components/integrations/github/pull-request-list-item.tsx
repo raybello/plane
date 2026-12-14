@@ -14,7 +14,7 @@ import {
   GitPullRequestOutline,
 } from "@makeplane/propel/icons";
 import { Tooltip } from "@makeplane/propel/components/tooltip";
-import { calculateTimeAgo, cn } from "@plane/utils";
+import { calculateTimeAgo, calculateTimeAgoShort, cn } from "@plane/utils";
 // local
 import { PullRequestDiffViewer } from "./pr-diff-viewer";
 import type { TPullRequestListItem } from "./types";
@@ -54,7 +54,7 @@ const CHECK_LABEL: Record<string, string> = {
 
 function Dot() {
   return (
-    <span aria-hidden className="text-placeholder">
+    <span aria-hidden className="shrink-0 text-placeholder">
       ·
     </span>
   );
@@ -96,9 +96,9 @@ export function PullRequestListItem({ pr, workspaceSlug }: { pr: TPullRequestLis
           {pr.title || "Untitled pull request"}
         </a>
 
-        <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-caption-sm-regular text-tertiary">
+        <div className="mt-1 flex min-w-0 items-center gap-x-1.5 overflow-hidden text-caption-sm-regular whitespace-nowrap text-tertiary">
           {(repoName || pr.number !== null) && (
-            <span className="font-mono text-secondary" title={pr.repository ?? undefined}>
+            <span className="font-mono shrink-0 text-secondary" title={pr.repository ?? undefined}>
               {repoName}
               {pr.number !== null && `#${pr.number}`}
             </span>
@@ -106,24 +106,26 @@ export function PullRequestListItem({ pr, workspaceSlug }: { pr: TPullRequestLis
           {pr.author_login && (
             <>
               <Dot />
-              <span>@{pr.author_login}</span>
+              <span className="min-w-0 truncate">@{pr.author_login}</span>
             </>
           )}
           {pr.updated_at && (
             <>
               <Dot />
-              <span>{calculateTimeAgo(pr.updated_at)}</span>
+              <span className="shrink-0" title={calculateTimeAgo(pr.updated_at)}>
+                {calculateTimeAgoShort(pr.updated_at)}
+              </span>
             </>
           )}
           {pr.base_ref && pr.head_ref && (
-            <span className="font-mono hidden max-w-64 truncate sm:inline" title={`${pr.head_ref} → ${pr.base_ref}`}>
+            <span className="font-mono hidden min-w-0 truncate md:inline" title={`${pr.head_ref} → ${pr.base_ref}`}>
               <Dot /> {pr.head_ref} → {pr.base_ref}
             </span>
           )}
           {typeof pr.additions === "number" && (
             <>
               <Dot />
-              <span className="font-mono">
+              <span className="font-mono shrink-0">
                 <span className="text-success-primary">+{pr.additions}</span>{" "}
                 <span className="text-danger-primary">−{pr.deletions ?? 0}</span>
               </span>
@@ -178,7 +180,7 @@ export function PullRequestListItem({ pr, workspaceSlug }: { pr: TPullRequestLis
               type="button"
               aria-label="View diff"
               onClick={() => setShowDiff(true)}
-              className="-m-1 rounded-sm p-1 text-tertiary hover:bg-layer-2 hover:text-primary"
+              className="-m-1 rounded-sm p-1 text-tertiary hover:bg-layer-2 hover:text-primary pointer-coarse:p-1.5"
             >
               <CodeOutline className="size-3.5" />
             </button>

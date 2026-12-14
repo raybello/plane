@@ -14,11 +14,9 @@ import { copyTextToClipboard } from "@plane/utils";
 import { githubIntegrationService } from "@/services/integrations/github-integration.service";
 // local
 import type { TDevelopmentResponse } from "../types";
+import { DevelopmentFormPanel, developmentFieldClassName } from "./form-panel";
 
-const fieldClassName =
-  "w-full rounded-md border border-subtle bg-layer-2 px-2 py-1 text-body-xs-regular text-primary focus:border-accent-strong focus:outline-none";
-
-type Props = {
+type BaseProps = {
   workspaceSlug: string;
   projectId: string;
   issueId: string;
@@ -27,14 +25,9 @@ type Props = {
   onChange: () => void;
 };
 
-/** Copy the branch name (button or Cmd/Ctrl+Shift+.) and create the branch or a draft PR on GitHub. */
-export function DevelopmentBranchTools(props: Props) {
+/** The suggested branch name, with copy (button or Cmd/Ctrl+Shift+.). Copying may start/assign the item. */
+export function DevelopmentBranchChip(props: BaseProps) {
   const { workspaceSlug, projectId, issueId, data, canEdit, onChange } = props;
-  const [creating, setCreating] = useState(false);
-  const [repositoryId, setRepositoryId] = useState(data.repositories[0]?.id ?? "");
-  const [base, setBase] = useState("");
-  const [draftPr, setDraftPr] = useState(true);
-  const [busy, setBusy] = useState(false);
   const branchName = data.branch_name;
 
   const copy = useCallback(async () => {
@@ -66,6 +59,30 @@ export function DevelopmentBranchTools(props: Props) {
   }, [copy]);
 
   if (!branchName) return null;
+
+  return (
+    <Tooltip label="Copy branch name (⌘/Ctrl + Shift + .)">
+      <button
+        type="button"
+        onClick={() => void copy()}
+        className="group/branch flex w-full min-w-0 items-center gap-2 rounded-md border border-subtle bg-layer-1 px-2.5 py-1.5 text-left transition-colors hover:border-strong pointer-coarse:py-2"
+      >
+        <GitBranchOutline className="size-3.5 shrink-0 text-tertiary" />
+        <code className="min-w-0 flex-1 truncate text-caption-sm-regular text-secondary">{branchName}</code>
+        <CopyOutline className="size-3.5 shrink-0 text-tertiary group-hover/branch:text-primary" />
+        <span className="sr-only">Copy branch name</span>
+      </button>
+    </Tooltip>
+  );
+}
+
+/** Create the branch (and optionally a draft PR) on GitHub. */
+export function DevelopmentCreateBranchForm(props: BaseProps & { onClose: () => void }) {
+  const { workspaceSlug, projectId, issueId, data, onChange, onClose } = props;
+  const [repositoryId, setRepositoryId] = useState(data.repositories[0]?.id ?? "");
+  const [base, setBase] = useState("");
+  const [draftPr, setDraftPr] = useState(true);
+  const [busy, setBusy] = useState(false);
   const repository = data.repositories.find((repo) => repo.id === repositoryId);
 
   const create = async () => {
@@ -81,7 +98,7 @@ export function DevelopmentBranchTools(props: Props) {
         title: result.pull_request_url ? "Branch and draft pull request created" : "Branch created",
         message: result.branch,
       });
-      setCreating(false);
+      onClose();
       onChange();
     } catch (error) {
       setToast({ type: "error", title: "Couldn't create the branch", message: (error as { error?: string })?.error });
@@ -91,71 +108,49 @@ export function DevelopmentBranchTools(props: Props) {
   };
 
   return (
-    <div className="flex flex-col gap-1">
-      <div className="flex items-center gap-1.5 px-2">
-        <GitBranchOutline className="size-3.5 shrink-0 text-tertiary" />
-        <code className="min-w-0 flex-1 truncate text-caption-sm-regular text-secondary" title={branchName}>
-          {branchName}
-        </code>
-        <Tooltip label="Copy branch name (⌘/Ctrl + Shift + .)">
-          <button
-            type="button"
-            aria-label="Copy branch name"
-            className="shrink-0 text-tertiary hover:text-primary"
-            onClick={() => void copy()}
-          >
-            <CopyOutline className="size-3.5" />
-          </button>
-        </Tooltip>
-      </div>
-      {canEdit && data.repositories.length > 0 && !creating && (
-        <button
-          type="button"
-          className="self-start px-2 py-1 text-caption-md-medium text-tertiary hover:text-primary"
-          onClick={() => setCreating(true)}
+    <DevelopmentFormPanel title="Create branch on GitHub" onClose={onClose}>
+      {data.repositories.length > 1 && (
+        <select
+          className={developmentFieldClassName}
+          value={repositoryId}
+          aria-label="Repository"
+          onChange={(event) => setRepositoryId(event.target.value)}
         >
-          + Create branch
-        </button>
+          {data.repositories.map((repo) => (
+            <option key={repo.id} value={repo.id}>
+              {repo.full_name}
+            </option>
+          ))}
+        </select>
       )}
-      {creating && (
-        <div className="flex flex-col gap-2 rounded-md border border-subtle p-2">
-          <select
-            className={fieldClassName}
-            value={repositoryId}
-            aria-label="Repository"
-            onChange={(event) => setRepositoryId(event.target.value)}
-          >
-            {data.repositories.map((repo) => (
-              <option key={repo.id} value={repo.id}>
-                {repo.full_name}
-              </option>
-            ))}
-          </select>
-          <input
-            className={fieldClassName}
-            aria-label="Base branch"
-            placeholder={`from ${repository?.default_branch || "main"}`}
-            value={base}
-            onChange={(event) => setBase(event.target.value)}
-          />
-          <label className="flex items-center gap-1.5 text-caption-sm-regular text-secondary">
-            <input type="checkbox" checked={draftPr} onChange={(event) => setDraftPr(event.target.checked)} />
-            Also open a draft pull request that closes this work item
-          </label>
-          <div className="flex items-center gap-2">
-            <Button
-              variant="primary"
-              size="sm"
-              stretch="auto"
-              loading={busy}
-              disabled={!repositoryId}
-              label="Create"
-              onClick={() => void create()}
-            />
-            <Button variant="ghost" size="sm" stretch="auto" label="Cancel" onClick={() => setCreating(false)} />
-          </div>
-        </div>
-      )}
-    </div>
+      <input
+        className={developmentFieldClassName}
+        aria-label="Base branch"
+        placeholder={`Base branch (${repository?.default_branch || "main"})`}
+        value={base}
+        onChange={(event) => setBase(event.target.value)}
+      />
+      <label className="flex cursor-pointer items-start gap-2 text-caption-md-regular text-secondary">
+        <input
+          type="checkbox"
+          className="mt-0.5 size-3.5 shrink-0"
+          checked={draftPr}
+          onChange={(event) => setDraftPr(event.target.checked)}
+        />
+        Open a draft pull request that closes this work item
+      </label>
+      <div className="flex items-center justify-end gap-2">
+        <Button variant="ghost" size="sm" stretch="auto" label="Cancel" onClick={onClose} />
+        <Button
+          variant="primary"
+          size="sm"
+          stretch="auto"
+          loading={busy}
+          disabled={!repositoryId}
+          label="Create"
+          onClick={() => void create()}
+        />
+      </div>
+    </DevelopmentFormPanel>
   );
 }
