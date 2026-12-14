@@ -58,8 +58,17 @@ def _error(message: str, code=status.HTTP_400_BAD_REQUEST) -> Response:
     return Response({"error": message}, status=code)
 
 
+def _linkable():
+    """Work items a relation may start from or point at: CE's `issue_objects` plus items still in triage (intake),
+    so agents can link an intake item to related work before it's accepted. Drafts, archived and deleted items
+    stay excluded."""
+    return Issue.objects.filter(
+        deleted_at__isnull=True, archived_at__isnull=True, project__archived_at__isnull=True, is_draft=False
+    )
+
+
 def _work_item(slug, project_id, work_item_id) -> Optional[Issue]:
-    return Issue.issue_objects.filter(pk=work_item_id, project_id=project_id, workspace__slug=slug).first()
+    return _linkable().filter(pk=work_item_id, project_id=project_id, workspace__slug=slug).first()
 
 
 def _serialize(issues: List[Issue], relation_types: Dict) -> List[Dict]:
@@ -116,7 +125,7 @@ def _targets(slug, work_item_id, ids) -> Tuple[Optional[List[Issue]], Optional[R
         return None, _error("work_item_ids must be a non-empty list of work item ids.")
     try:
         wanted = {str(value) for value in ids}
-        issues = list(Issue.issue_objects.filter(workspace__slug=slug, pk__in=wanted).exclude(pk=work_item_id))
+        issues = list(_linkable().filter(workspace__slug=slug, pk__in=wanted).exclude(pk=work_item_id))
     except Exception:  # noqa: BLE001 - malformed UUIDs
         return None, _error("work_item_ids must be work item UUIDs.")
     missing = wanted - {str(issue.id) for issue in issues} - {str(work_item_id)}

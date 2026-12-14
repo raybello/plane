@@ -75,6 +75,39 @@ class TestDependencies:
         assert api_key_client.get(url(env, a, "dependencies/")).data["blocking"] == []
         assert api_key_client.delete(url(env, a, f"dependencies/{b.id}/")).status_code == 404
 
+    def test_items_in_triage_can_be_linked_both_ways(self, api_key_client, env):
+        a, b = env["items"][:2]
+        triage = State.all_state_objects.create(name="Triage", project=env["project"], group="triage", is_triage=True)
+        intake = Issue.objects.create(name="Intake item", project=env["project"], state=triage)
+        assert not Issue.issue_objects.filter(pk=intake.pk).exists()  # the lookup that used to refuse it
+
+        response = api_key_client.post(
+            url(env, a, "dependencies/"),
+            {"relation_type": "blocked_by", "work_item_ids": [str(intake.id)]},
+            format="json",
+        )
+        assert response.status_code == 201, response.data
+        assert names(api_key_client.get(url(env, a, "dependencies/")).data["blocked_by"]) == ["Intake item"]
+        # Starting from the triage item works too.
+        assert names(api_key_client.get(url(env, intake, "dependencies/")).data["blocking"]) == ["Item 1"]
+        relates = api_key_client.post(
+            url(env, intake, "work-item-relations/"),
+            {
+                "relation_definition_id": "relates_to",
+                "relation_definition_type": "relates to",
+                "work_item_ids": [str(b.id)],
+            },
+            format="json",
+        )
+        assert relates.status_code == 201, relates.data
+        assert api_key_client.delete(url(env, intake, f"dependencies/{a.id}/")).status_code == 204
+
+        draft = Issue.objects.create(name="Draft", project=env["project"], state=triage, is_draft=True)
+        refused = api_key_client.post(
+            url(env, a, "dependencies/"), {"relation_type": "blocking", "work_item_ids": [str(draft.id)]}, format="json"
+        )
+        assert refused.status_code == 404
+
     def test_validation(self, api_key_client, env):
         a, b = env["items"][:2]
         bad = api_key_client.post(
