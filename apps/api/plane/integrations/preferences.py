@@ -47,6 +47,9 @@ DEFAULTS: Dict[str, Any] = {
     # Repository ids (IntegrationRepository UUIDs) whose AGENTS.md / CLAUDE.md the App keeps in sync with
     # the generated "Plane conventions for coding agents" block (agents/agents_md.py). Needs contents: write.
     "agents_md_sync_repositories": [],
+    # Adding this label to a work item queues it for agents (work_item.assigned_to_agent), like assigning an agent.
+    "agent_ready_label": "agent:ready",
+    "agent_ready_label_enabled": True,
 }
 
 CHOICES = {"magic_word_mode": {"linear", "plane"}}

@@ -134,6 +134,8 @@ MIDDLEWARE = [
     "plane.middleware.request_body_size.RequestBodySizeLimitMiddleware",
     "plane.middleware.logger.APITokenLogMiddleware",
     "plane.middleware.logger.RequestLoggerMiddleware",
+    # Fork: limits scoped agent API tokens (no-op for every other request).
+    "plane.integrations.agents.tokens.AgentTokenScopeMiddleware",
 ]
 
 # Rest Framework settings

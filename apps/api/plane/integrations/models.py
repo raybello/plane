@@ -17,6 +17,7 @@ from django.db import models
 
 from plane.integrations.constants import (
     AccountType,
+    AgentAssignmentReason,
     AutomationExecutionStatus,
     AutomationTrigger,
     DeliveryStatus,
@@ -498,3 +499,84 @@ class IntegrationAutomationExecution(IntegrationBaseModel):
 
     def __str__(self):
         return f"{self.rule_id} [{self.status}]"
+
+
+class IntegrationAgent(IntegrationBaseModel):
+    """An AI coding agent registered as a workspace member (D1).
+
+    Each agent acts through its own bot user, so work items can be assigned to it and the activity
+    its token causes reads as the agent. github_logins holds the lower-cased GitHub logins or app
+    bot logins (for example "claude[bot]") that identify the agent on pull requests and commits."""
+
+    workspace = models.ForeignKey("db.Workspace", on_delete=models.CASCADE, related_name="integration_agents")
+    name = models.CharField(max_length=255)
+    slug = models.SlugField(max_length=64)
+    bot_user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    github_logins = models.JSONField(default=list, blank=True)
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        db_table = "integration_agents"
+        ordering = ("name",)
+        constraints = [models.UniqueConstraint(fields=["workspace", "slug"], name="integration_agent_slug_unique")]
+
+    def __str__(self):
+        return f"{self.name} ({self.slug})"
+
+
+class IntegrationAgentTokenScope(IntegrationBaseModel):
+    """Limits an upstream API token to some projects and endpoint groups (D3).
+
+    A token without a scope row is an ordinary API key and behaves exactly as upstream."""
+
+    token = models.OneToOneField("db.APIToken", on_delete=models.CASCADE, related_name="integration_agent_scope")
+    agent = models.ForeignKey(IntegrationAgent, on_delete=models.CASCADE, related_name="token_scopes")
+    workspace = models.ForeignKey("db.Workspace", on_delete=models.CASCADE, related_name="+")
+    # Project UUIDs (as strings) the token may touch.
+    project_ids = models.JSONField(default=list, blank=True)
+    # AgentTokenScope values.
+    scopes = models.JSONField(default=list, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+
+    class Meta:
+        db_table = "integration_agent_token_scopes"
+        ordering = ("-created_at",)
+
+
+class IntegrationAgentAssignment(IntegrationBaseModel):
+    """A work item queued for an agent (D4): assigned to its bot user, or labelled agent-ready.
+
+    At most one open row exists per (work item, agent); agent is null for a label with no agent
+    assignee. released_at is set when the assignment or label goes away, so assigning again later
+    counts as a new assignment and fires work_item.assigned_to_agent once more."""
+
+    workspace = models.ForeignKey("db.Workspace", on_delete=models.CASCADE, related_name="+")
+    project = models.ForeignKey("db.Project", on_delete=models.CASCADE, related_name="+")
+    issue = models.ForeignKey("db.Issue", on_delete=models.CASCADE, related_name="integration_agent_assignments")
+    agent = models.ForeignKey(
+        IntegrationAgent, on_delete=models.CASCADE, null=True, blank=True, related_name="assignments"
+    )
+    reason = models.CharField(max_length=16, choices=AgentAssignmentReason.choices)
+    released_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "integration_agent_assignments"
+        ordering = ("-created_at",)
+        constraints = [
+            models.UniqueConstraint(
+                fields=["issue", "agent"],
+                condition=models.Q(released_at__isnull=True, agent__isnull=False),
+                name="integration_agent_assignment_open",
+            ),
+            models.UniqueConstraint(
+                fields=["issue"],
+                condition=models.Q(released_at__isnull=True, agent__isnull=True),
+                name="integration_agent_assignment_open_any",
+            ),
+        ]
+        indexes = [models.Index(fields=["workspace", "released_at"], name="integration_agent_asg_ws_idx")]
