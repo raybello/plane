@@ -17,7 +17,8 @@ from rest_framework.response import Response
 
 from plane.api.views.base import BaseAPIView
 from plane.app.permissions import ProjectEntityPermission
-from plane.db.models import Issue, ProjectMember
+from plane.db.models import ProjectMember
+from plane.integrations.compat.work_items import work_items
 from plane.integrations.models import IntegrationWorkLog
 
 MAX_MINUTES = 60 * 24 * 7  # one entry covers at most a week
@@ -71,7 +72,7 @@ def _description(value):
 
 
 def _work_item(slug, project_id, work_item_id):
-    return Issue.issue_objects.filter(pk=work_item_id, project_id=project_id, workspace__slug=slug).first()
+    return work_items().filter(pk=work_item_id, project_id=project_id, workspace__slug=slug).first()
 
 
 class WorkItemWorkLogsAPIEndpoint(BaseAPIView):

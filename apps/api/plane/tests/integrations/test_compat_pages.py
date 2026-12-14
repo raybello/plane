@@ -12,7 +12,18 @@ import pytest
 import requests
 from rest_framework.test import APIClient
 
-from plane.db.models import APIToken, Issue, Page, PageLog, Project, ProjectMember, ProjectPage, User, WorkspaceMember
+from plane.db.models import (
+    APIToken,
+    Issue,
+    Page,
+    PageLog,
+    Project,
+    ProjectMember,
+    ProjectPage,
+    State,
+    User,
+    WorkspaceMember,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -201,3 +212,17 @@ class TestProjectPages:
         listed = api_key_client.get(url)
         assert listed.status_code == 200 and [row["page"]["id"] for row in listed.data["results"]] == [page["id"]]
         assert api_key_client.post(url, {"page_id": page["id"]}, format="json").status_code == 400
+
+        # Items still in triage (intake) are looked up too.
+        triage = State.all_state_objects.create(name="Triage", project=env["project"], group="triage", is_triage=True)
+        intake = Issue.objects.create(name="Intake item", project=env["project"], state=triage)
+        PageLog.objects.create(
+            page_id=page["id"],
+            entity_name="issue",
+            entity_identifier=intake.id,
+            transaction=uuid.uuid4(),
+            workspace_id=env["project"].workspace_id,
+        )
+        intake_url = f"/api/v1/workspaces/{env['slug']}/projects/{env['project'].id}/work-items/{intake.id}/pages/"
+        listed = api_key_client.get(intake_url)
+        assert listed.status_code == 200 and [row["page"]["id"] for row in listed.data["results"]] == [page["id"]]

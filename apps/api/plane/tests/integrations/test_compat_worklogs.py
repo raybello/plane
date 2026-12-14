@@ -59,6 +59,18 @@ class TestWorkLogs:
         assert api_key_client.get(base(env, item)).data == []
         assert api_key_client.delete(f"{base(env, item)}{log['id']}/").status_code == 404
 
+    def test_items_in_triage_take_worklogs(self, api_key_client, env):
+        triage = State.all_state_objects.create(name="Triage", project=env["project"], group="triage", is_triage=True)
+        intake = Issue.objects.create(name="Intake item", project=env["project"], state=triage)
+        assert not Issue.issue_objects.filter(pk=intake.pk).exists()  # the lookup that used to refuse it
+        created = api_key_client.post(base(env, intake), {"duration": 30, "description": "triage"}, format="json")
+        assert created.status_code == 201, created.data
+        listed = api_key_client.get(base(env, intake)).data
+        rows = listed["results"] if isinstance(listed, dict) else listed
+        assert [row["duration"] for row in rows] == [30]
+        draft = Issue.objects.create(name="Draft", project=env["project"], state=triage, is_draft=True)
+        assert api_key_client.post(base(env, draft), {"duration": 5}, format="json").status_code == 404
+
     def test_validation(self, api_key_client, env):
         item = env["items"][0]
         for body in (

@@ -38,7 +38,8 @@ from plane.app.permissions import ProjectEntityPermission, ProjectPagePermission
 from plane.app.serializers import PageSerializer
 from plane.app.views.page.base import unarchive_archive_page_and_descendants
 from plane.bgtasks.page_transaction_task import page_transaction
-from plane.db.models import Issue, Page, PageLog, ProjectMember, UserFavorite
+from plane.db.models import Page, PageLog, ProjectMember, UserFavorite
+from plane.integrations.compat.work_items import work_items
 from plane.utils.content_validator import validate_html_content
 from plane.utils.url import normalize_url_path
 
@@ -369,7 +370,7 @@ class WorkItemPagesAPIEndpoint(BaseAPIView):
     permission_classes = [ProjectEntityPermission]
 
     def get(self, request, slug, project_id, work_item_id):
-        if not Issue.issue_objects.filter(pk=work_item_id, project_id=project_id, workspace__slug=slug).exists():
+        if not work_items().filter(pk=work_item_id, project_id=project_id, workspace__slug=slug).exists():
             return _error("Work item not found.", status.HTTP_404_NOT_FOUND)
         page_ids = PageLog.objects.filter(entity_name="issue", entity_identifier=work_item_id).values_list(
             "page_id", flat=True
