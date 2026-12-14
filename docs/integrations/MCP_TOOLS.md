@@ -153,4 +153,9 @@ The upstream Plane MCP server (`plane-mcp-server` / `plane-sdk`) is written agai
 
 - `PATCH /api/v1/workspaces/<slug>/projects/<project_id>/intake-issues/<issue_id>/status/` handles triage decisions (`status`: -2 pending, -1 declined, 0 snoozed with `snoozed_till`, 1 accepted, 2 duplicate with `duplicate_to`). The MCP `intake update` action sends every status change here, so before this route existed CE answered 404 ("not found") to every accept. Only the triage fields are applied. `<issue_id>` may be the work item id (the `issue` field of an intake record) or the intake record's own id.
 
+- **Work item relations** (`workitem_relation` tool), in `plane/integrations/compat/relations.py`, on CE's `IssueRelation` with CE's storage rules and permissions:
+  - `…/projects/<project_id>/work-items/<id>/dependencies/` (GET grouped by direction, POST `{relation_type, work_item_ids}`) and `…/dependencies/<related_id>/` (DELETE). Types: `blocking`, `blocked_by`, `start_before`, `start_after`, `finish_before`, `finish_after`.
+  - `…/work-items/<id>/work-item-relations/` (GET grouped by label, POST `{relation_definition_id, relation_definition_type, work_item_ids}`) and `…/work-item-relations/<related_id>/` (DELETE), for CE's other types.
+  - `/workspaces/<slug>/work-item-relation-definitions/` lists CE's fixed types as definitions: `relates_to` (relates to), `duplicate` (duplicate of) and `implemented_by` (implemented by / implements). CE has no custom definitions, so creating, editing or deleting one answers 400 and names the built-in types to use.
+
 Tools for Plane Cloud/commercial features (customers, initiatives, releases, milestones, workflows, custom work item types and others) have no CE backend and still return 404.
