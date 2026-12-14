@@ -6,7 +6,7 @@
 
 from django.urls import path
 
-from plane.integrations.compat import relations
+from plane.integrations.compat import relations, worklogs
 
 WORK_ITEM = "workspaces/<str:slug>/projects/<uuid:project_id>/work-items/<uuid:work_item_id>"
 
@@ -40,5 +40,20 @@ urlpatterns = [
         "workspaces/<str:slug>/work-item-relation-definitions/<str:definition_id>/",
         relations.WorkItemRelationDefinitionDetailAPIEndpoint.as_view(http_method_names=["get", "patch", "delete"]),
         name="compat-work-item-relation-definition-detail",
+    ),
+    path(
+        f"{WORK_ITEM}/worklogs/",
+        worklogs.WorkItemWorkLogsAPIEndpoint.as_view(http_method_names=["get", "post"]),
+        name="compat-work-item-worklogs",
+    ),
+    path(
+        f"{WORK_ITEM}/worklogs/<uuid:work_log_id>/",
+        worklogs.WorkItemWorkLogDetailAPIEndpoint.as_view(http_method_names=["patch", "delete"]),
+        name="compat-work-item-worklog-detail",
+    ),
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/total-worklogs/",
+        worklogs.ProjectWorkLogSummaryAPIEndpoint.as_view(http_method_names=["get"]),
+        name="compat-project-total-worklogs",
     ),
 ]

@@ -698,3 +698,32 @@ class IntegrationAgentDispatch(IntegrationBaseModel):
 
     def __str__(self):
         return f"{self.event} -> {self.subscription_id} [{self.status}]"
+
+
+class IntegrationWorkLog(IntegrationBaseModel):
+    """Time logged on a work item, for the Plane SDK / MCP `work_log` tool (CE has no worklog model)."""
+
+    workspace = models.ForeignKey("db.Workspace", on_delete=models.CASCADE, related_name="+")
+    project = models.ForeignKey("db.Project", on_delete=models.CASCADE, related_name="+")
+    issue = models.ForeignKey("db.Issue", on_delete=models.CASCADE, related_name="integration_work_logs")
+    description = models.TextField(blank=True, default="")
+    # Minutes, like Plane Cloud.
+    duration = models.PositiveIntegerField()
+    logged_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+
+    class Meta:
+        db_table = "integration_work_logs"
+        ordering = ("-created_at",)
+        indexes = [
+            models.Index(fields=["issue", "created_at"], name="integ_worklog_issue_idx"),
+            models.Index(fields=["project"], name="integ_worklog_project_idx"),
+        ]
+
+    def __str__(self):
+        return f"{self.duration}m on {self.issue_id}"
