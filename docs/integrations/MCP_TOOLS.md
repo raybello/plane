@@ -146,3 +146,11 @@ By UUID (F8.1, unchanged):
 - `GET /api/v1/workspaces/<slug>/projects/<project_id>/work-items/<work_item_id>/development/branch-name/`
 
 Permissions are the same on both: you must be a member of the workspace and of the item's project (workspace admins count as project admins). Reading needs any project role, and changing links or starting work needs the Member role.
+
+## Compatibility with the upstream `plane-mcp-server`
+
+The upstream Plane MCP server (`plane-mcp-server` / `plane-sdk`) is written against Plane Cloud. One route it uses for a core feature was missing on CE and is now provided:
+
+- `PATCH /api/v1/workspaces/<slug>/projects/<project_id>/intake-issues/<issue_id>/status/` handles triage decisions (`status`: -2 pending, -1 declined, 0 snoozed with `snoozed_till`, 1 accepted, 2 duplicate with `duplicate_to`). The MCP `intake update` action sends every status change here, so before this route existed CE answered 404 ("not found") to every accept. Only the triage fields are applied. `<issue_id>` may be the work item id (the `issue` field of an intake record) or the intake record's own id.
+
+Tools for Plane Cloud/commercial features (customers, initiatives, releases, milestones, workflows, custom work item types and others) have no CE backend and still return 404.
