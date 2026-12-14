@@ -15,6 +15,7 @@ import { githubIntegrationService } from "@/services/integrations/github-integra
 // local
 import { GitHubAgentConventions } from "./agent-conventions";
 import { GitHubAgentDispatchLog, GitHubAgentTriggers } from "./agent-triggers";
+import { GitHubAgents } from "./agents";
 import { GitHubPullRequestAutomation } from "./automation";
 import { GitHubAutomationRules } from "./automations";
 import { GitHubInstallations } from "./installations";
@@ -37,6 +38,7 @@ type TIntegrationTab =
   | "preferences"
   | "automations"
   | "agent-conventions"
+  | "agents"
   | "agent-triggers"
   | "issue-sync"
   | "people"
@@ -70,6 +72,7 @@ export function GitHubIntegrationRoot({ workspaceSlug }: { workspaceSlug: string
       items.push({ id: "automations", label: "Automations" });
       items.push({ id: "agent-conventions", label: "Agent conventions" });
       if (isAdmin) {
+        items.push({ id: "agents", label: "Agents" });
         items.push({ id: "agent-triggers", label: "Agent triggers" });
         items.push({ id: "issue-sync", label: "Issue sync" });
         items.push({ id: "people", label: "People" });
@@ -194,6 +197,10 @@ export function GitHubIntegrationRoot({ workspaceSlug }: { workspaceSlug: string
 
         {activeTab === "agent-conventions" && data.installations.length > 0 && (
           <GitHubAgentConventions workspaceSlug={workspaceSlug} />
+        )}
+
+        {activeTab === "agents" && data.is_admin && data.installations.length > 0 && (
+          <GitHubAgents workspaceSlug={workspaceSlug} />
         )}
 
         {activeTab === "agent-triggers" && data.is_admin && data.installations.length > 0 && (

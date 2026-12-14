@@ -9,7 +9,7 @@ import { CloseOutline } from "@makeplane/propel/icons";
 
 /** 16px on touch screens so iOS Safari doesn't zoom into the field on focus. */
 export const developmentFieldClassName =
-  "h-8 w-full min-w-0 rounded-md border border-subtle bg-layer-2 px-2.5 text-[16px] text-primary placeholder:text-placeholder focus:border-accent-strong focus:outline-none sm:text-body-xs-regular pointer-coarse:h-10";
+  "h-8 w-full min-w-0 rounded-md border border-subtle bg-layer-2 px-2.5 text-body-xs-regular text-primary placeholder:text-placeholder focus:border-accent-strong focus:outline-none pointer-coarse:h-10 pointer-coarse:text-[16px]";
 
 /** Inline card that hosts a Development form (create branch, link pull request). */
 export function DevelopmentFormPanel({

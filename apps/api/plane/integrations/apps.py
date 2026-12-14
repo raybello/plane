@@ -19,3 +19,6 @@ class IntegrationsConfig(AppConfig):
 
         # Agent feedback events and their delivery (C1); after the GitHub handlers, so checks are fresh.
         from plane.integrations.agents import dispatch, feedback  # noqa: F401
+
+        # Agent PR summary on merge and /plane split (F1, F2); after link reconciliation.
+        from plane.integrations.agents import completion  # noqa: F401

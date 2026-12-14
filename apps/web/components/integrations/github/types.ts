@@ -142,8 +142,12 @@ export type TCheckState = "success" | "failure" | "pending" | "neutral";
 
 export type TReviewState = "APPROVED" | "CHANGES_REQUESTED" | "COMMENTED" | "PENDING" | "DISMISSED";
 
+export type TAgentAttribution = { id: string; slug: string; name: string; via?: string };
+
 export type TDevelopmentEntity = {
   id: string;
+  /** The agent that authored this PR, branch or commit (AGENT_PLAN D2). */
+  agent?: TAgentAttribution | null;
   kind: "pull_request" | "branch" | "commit" | "issue" | "deployment";
   number: number | null;
   title: string;
@@ -624,4 +628,101 @@ export type TAgentDispatchList = {
   page: number;
   per_page: number;
   total_pages: number;
+};
+
+// --- Agent members, tokens and queue (AGENT_PLAN D1, D3, D4) ---
+
+export type TIntegrationAgent = {
+  id: string;
+  name: string;
+  slug: string;
+  github_logins: string[];
+  is_active: boolean;
+  owner_id: string | null;
+  bot_user: { id: string; display_name: string; avatar_url: string };
+  project_ids: string[];
+  active_token_count: number;
+  created_at: string;
+  updated_at: string;
+};
+
+export type TIntegrationAgentPayload = {
+  name?: string;
+  slug?: string;
+  github_logins?: string[];
+  project_ids?: string[];
+  is_active?: boolean;
+};
+
+export type TAgentTokenScope = "development" | "work_items_read" | "comments";
+
+export type TAgentToken = {
+  id: string;
+  agent_id: string;
+  label: string;
+  token_hint: string;
+  project_ids: string[];
+  scopes: TAgentTokenScope[];
+  created_at: string;
+  expired_at: string | null;
+  last_used: string | null;
+  is_active: boolean;
+  status: "active" | "expired" | "revoked";
+  /** Only present in the response that created the token. */
+  token?: string;
+};
+
+export type TAgentQueuePullRequest = {
+  link_id: string;
+  link_type: TLinkType;
+  repository: string | null;
+  number: number | null;
+  title: string;
+  url: string;
+  state: string;
+  draft: boolean;
+  merged_at: string | null;
+  author_login: string;
+  agent: TAgentAttribution | null;
+  checks: { state: TCheckState; total: number; failed: number; pending: number } | null;
+  reviews: Record<string, { state: TReviewState }>;
+  updated_at: string;
+};
+
+export type TAgentQueueItem = {
+  assignment_id: string;
+  agent: { id: string; name: string; slug: string; bot_user_id: string } | null;
+  reason: string;
+  assigned_at: string;
+  work_item: {
+    id: string;
+    identifier: string;
+    name: string;
+    project_id: string;
+    priority: string;
+    state: { id: string; name: string; group: string } | null;
+  };
+  pull_requests: TAgentQueuePullRequest[];
+};
+
+export type TAgentQueue = {
+  agents: { id: string; name: string; slug: string; bot_user_id: string }[];
+  items: TAgentQueueItem[];
+};
+
+// --- Per-work-item agent runs (AGENT_PLAN C3, F3) ---
+
+export type TAgentLoopState = {
+  settings: TAgentTriggerSettings;
+  needs_human: boolean;
+  counters: {
+    scope: string;
+    pull_request: { repository: string | null; number: number | null } | null;
+    attempts: number;
+    max: number;
+    last_event: string;
+    last_dispatched_at: string | null;
+    capped_at: string | null;
+  }[];
+  recent_dispatches: TAgentDispatch[];
 };
