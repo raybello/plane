@@ -505,3 +505,22 @@ Comment `/plane split` on a pull request to turn the unchecked task list items (
 
 - `agents/completion.py`: `extract_sections(markdown, names)`, `task_items(markdown)`, `tick_checklist(html, done) -> (html, ticked)`, `post_merge_summary(entity, pr, client=None)`, `parse_split_command(body)`, `split_into_subitems(entity, pr_body, parent, actor)`. Handlers: `pull_request.closed` (F1) and `issue_comment.created` (F2).
 - Web: `components/integrations/github/agents.tsx`, `agent-queue.tsx` and `development/agent-runs.tsx`.
+
+## API documentation for agents (E3)
+
+Two public documents describe the agent-facing API. They describe routes only; every route still needs an API key.
+
+- `GET /api/integrations/openapi.json`: an OpenAPI 3.1 document covering:
+  - every integration route under `/api/v1/` (development by identifier or UUID, context, preview links, start work, agents and queue, agent conventions, agent triggers and runs)
+  - the intake triage `…/status/` route
+  - the MCP endpoint
+
+  `servers` is the instance's `WEB_URL` when one is configured.
+- `GET /api/integrations/llms.txt`: a short plain-text guide to the agent workflow (context → start work → preview links → trailers → queue), with the base URL, auth header and MCP endpoint.
+
+The document is curated in `plane/integrations/agents/openapi.py`. `plane/tests/integrations/test_agents_openapi.py` fails when:
+- a route registered in `plane.integrations.api.public.urlpatterns` (or one of its methods) is missing from the document,
+- a documented path no longer resolves, or
+- a documented operation's path parameters don't match its URL.
+
+Add new agent endpoints there.

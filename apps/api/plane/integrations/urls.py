@@ -19,6 +19,7 @@ from plane.integrations.api import (
     smart_linking,
     views,
 )
+from plane.integrations.api import agent_docs
 from plane.integrations.mcp.http import mcp_endpoint
 from plane.integrations.webhooks.views import github_webhook
 
@@ -26,6 +27,9 @@ urlpatterns = [
     path("github/webhook/", github_webhook, name="integrations-github-webhook"),
     # MCP streamable HTTP (AGENT_PLAN A3); with and without the slash, since MCP clients vary
     path("mcp/", mcp_endpoint, name="integrations-mcp"),
+    # Agent API docs (AGENT_PLAN E3): OpenAPI document and llms.txt, public.
+    path("openapi.json", agent_docs.openapi_json, name="integrations-openapi"),
+    path("llms.txt", agent_docs.llms, name="integrations-llms"),
     path("mcp", mcp_endpoint, name="integrations-mcp-noslash"),
     # Instance setup (God Mode)
     path("github/app/", views.GitHubAppAdminEndpoint.as_view(), name="integrations-github-app"),
