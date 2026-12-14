@@ -112,6 +112,7 @@ export type TGitHubSettings = {
   auto_link_on_merge_enabled: boolean;
   auto_create_on_merge_enabled: boolean;
   auto_create_on_merge_project_id: string;
+  agents_md_sync_repositories: string[];
 };
 
 export type TAutoLinkSuggestion = {
@@ -478,4 +479,39 @@ export type TPullRequestDiffResponse = {
   per_page: number;
   has_more: boolean;
   files: TPullRequestDiffFile[];
+};
+
+// Agent conventions (E1/E2)
+export type TAgentConventionsSyncStatus = {
+  state: "opened" | "updated" | "unchanged" | "up_to_date" | "error";
+  hash?: string;
+  files?: string[];
+  pull_request?: { number: number; url: string } | null;
+  error?: string;
+  synced_at?: string;
+};
+
+export type TAgentConventionsRepository = {
+  id: string;
+  full_name: string;
+  default_branch: string;
+  projects: string[];
+  enabled: boolean;
+  contents_permission: string;
+  status: TAgentConventionsSyncStatus | null;
+};
+
+export type TAgentConventions = {
+  markdown: string;
+  hash: string;
+  base_url: string | null;
+  mcp_url: string;
+  magic_word_mode: "linear" | "plane";
+  branch_name_format: string;
+  create_from_new_enabled: boolean;
+  projects: { identifier: string; name: string; repositories: string[] }[];
+  markers: { start: string; end: string };
+  is_admin: boolean;
+  branch: string;
+  repositories: TAgentConventionsRepository[];
 };

@@ -6,6 +6,8 @@
 
 import { API_BASE_URL } from "@plane/constants";
 import type {
+  TAgentConventions,
+  TAgentConventionsRepository,
   TAutomationExecutionsResponse,
   TAutomationRule,
   TAutomationRuleAction,
@@ -415,6 +417,35 @@ export class GitHubIntegrationService extends APIService {
 
   disconnectMyAccount(): Promise<void> {
     return unwrap(this.delete(`/api/integrations/users/me/github/`));
+  }
+
+  getAgentConventions(workspaceSlug: string, repository?: string): Promise<TAgentConventions> {
+    const suffix = repository ? `?repository=${encodeURIComponent(repository)}` : "";
+    return unwrap(this.get(`/api/integrations/workspaces/${workspaceSlug}/github/agent-conventions/${suffix}`));
+  }
+
+  setAgentConventionsSync(
+    workspaceSlug: string,
+    repositoryId: string,
+    enabled: boolean
+  ): Promise<TAgentConventionsRepository> {
+    return unwrap(
+      this.patch(
+        `/api/integrations/workspaces/${workspaceSlug}/github/agent-conventions/repositories/${repositoryId}/`,
+        {
+          enabled,
+        }
+      )
+    );
+  }
+
+  syncAgentConventions(workspaceSlug: string, repositoryId?: string): Promise<{ repository_ids: string[] }> {
+    return unwrap(
+      this.post(
+        `/api/integrations/workspaces/${workspaceSlug}/github/agent-conventions/sync/`,
+        repositoryId ? { repository_id: repositoryId } : {}
+      )
+    );
   }
 }
 

@@ -132,3 +132,54 @@ def project_saved(sender, instance, created=False, raw=False, update_fields=None
             sync_autolinks_task.apply_async(args=[str(instance.workspace_id)], countdown=10)
 
     transaction.on_commit(enqueue)
+
+
+# --- AGENTS.md conventions sync (agents/agents_md.py) ---------------------------------------------
+
+
+def _schedule_agents_md(workspace_id) -> None:
+    from plane.integrations.agents.agents_md import schedule_sync
+
+    schedule_sync(workspace_id)
+
+
+def _agents_md_setting_saved(sender, instance, raw=False, **kwargs):
+    from plane.integrations.agents.agents_md import SETTING_KEY
+    from plane.integrations.agents.conventions import RELEVANT_SETTINGS
+
+    if raw or (instance.key not in RELEVANT_SETTINGS and instance.key != SETTING_KEY):
+        return
+    _schedule_agents_md(instance.workspace_id)
+
+
+def _agents_md_mapping_changed(sender, instance, raw=False, **kwargs):
+    if raw:
+        return
+    _schedule_agents_md(instance.workspace_id)
+
+
+@receiver(post_save, sender=Project, dispatch_uid="integrations_project_agents_md")
+def project_saved_agents_md(sender, instance, raw=False, **kwargs):
+    """Project keys and names appear in the conventions block."""
+    if raw:
+        return
+    _schedule_agents_md(instance.workspace_id)
+
+
+def connect_agents_md_signals() -> None:
+    from django.db.models.signals import post_delete
+
+    from plane.integrations.models import IntegrationRepoProjectMapping, IntegrationSetting
+
+    post_save.connect(
+        _agents_md_setting_saved, sender=IntegrationSetting, dispatch_uid="integrations_agents_md_setting"
+    )
+    post_save.connect(
+        _agents_md_mapping_changed, sender=IntegrationRepoProjectMapping, dispatch_uid="integrations_agents_md_map"
+    )
+    post_delete.connect(
+        _agents_md_mapping_changed, sender=IntegrationRepoProjectMapping, dispatch_uid="integrations_agents_md_unmap"
+    )
+
+
+connect_agents_md_signals()

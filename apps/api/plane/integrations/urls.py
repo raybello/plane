@@ -5,6 +5,7 @@
 from django.urls import path
 
 from plane.integrations.api import (
+    agent_conventions,
     automation,
     automations,
     development,
@@ -256,6 +257,22 @@ urlpatterns = [
         "workspaces/<str:slug>/projects/<uuid:project_id>/github/pull-requests/",
         reviews.ProjectPullRequestsEndpoint.as_view(),
         name="integrations-project-pull-requests",
+    ),
+    # Agent conventions (E1/E2)
+    path(
+        "workspaces/<str:slug>/github/agent-conventions/",
+        agent_conventions.WorkspaceAgentConventionsEndpoint.as_view(),
+        name="integrations-ws-agent-conventions",
+    ),
+    path(
+        "workspaces/<str:slug>/github/agent-conventions/repositories/<uuid:pk>/",
+        agent_conventions.WorkspaceAgentConventionsRepositoryEndpoint.as_view(),
+        name="integrations-ws-agent-conventions-repository",
+    ),
+    path(
+        "workspaces/<str:slug>/github/agent-conventions/sync/",
+        agent_conventions.WorkspaceAgentConventionsSyncEndpoint.as_view(),
+        name="integrations-ws-agent-conventions-sync",
     ),
     # Current user
     path("users/me/github/", views.UserGitHubAccountEndpoint.as_view(), name="integrations-me-github"),

@@ -31,6 +31,9 @@ from plane.integrations.github import (  # noqa: E402,F401
 )
 from plane.integrations.github import automations  # noqa: E402,F401
 
+# Celery tasks for the AGENTS.md conventions sync (no webhook handlers; imported so workers register them).
+from plane.integrations.agents import agents_md  # noqa: E402,F401
+
 # Notifications and outgoing webhook events run last, once entities, links and checks are current.
 from plane.integrations.github import notifications  # noqa: E402,F401
 
