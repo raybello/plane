@@ -15,6 +15,7 @@ from .work_item import urlpatterns as work_item_patterns
 from .invite import urlpatterns as invite_patterns
 from .sticky import urlpatterns as sticky_patterns
 from plane.integrations.api.public import urlpatterns as integration_patterns
+from plane.integrations.compat.urls import urlpatterns as compat_patterns
 
 urlpatterns = [
     *asset_patterns,
@@ -30,4 +31,5 @@ urlpatterns = [
     *invite_patterns,
     *sticky_patterns,
     *integration_patterns,
+    *compat_patterns,
 ]
