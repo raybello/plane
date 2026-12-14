@@ -176,7 +176,7 @@ class TestPullRequests:
     def test_owner_when_no_dispatcher_and_agent_bot_assigned_quietly(
         self,
         agents,
-        github_client,
+        github_client,  # noqa: F811
         seen,
         django_capture_on_commit_callbacks,  # noqa: F811
     ):
