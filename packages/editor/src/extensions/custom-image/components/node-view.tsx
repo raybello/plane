@@ -72,8 +72,9 @@ export function CustomImageNodeView(props: CustomImageNodeViewProps) {
       try {
         const url = await extension.options.getImageSource?.(imgNodeSrc);
         setResolvedSrc(url);
+        // An image the editor can't give a download source for still downloads from where it's shown.
         const downloadUrl = await extension.options.getImageDownloadSource?.(imgNodeSrc);
-        setResolvedDownloadSrc(downloadUrl);
+        setResolvedDownloadSrc(downloadUrl || url);
       } catch (error) {
         console.error("Error fetching image source:", error);
         setFailedToLoadImage(true);

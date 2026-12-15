@@ -33,13 +33,15 @@ type Props = {
 export function ImageExtension(props: Props) {
   const { fileHandler } = props;
   // derived values
-  const { getAssetSrc } = fileHandler;
+  const { getAssetDownloadSrc, getAssetSrc } = fileHandler;
 
   return ImageExtensionConfig.extend({
     addOptions() {
       return {
         ...this.parent?.(),
         getImageSource: getAssetSrc,
+        // Without a download source the image block hides its toolbar and full-screen viewer.
+        getImageDownloadSource: getAssetDownloadSrc,
       };
     },
 
@@ -62,8 +64,8 @@ export function ImageExtension(props: Props) {
 
     // render custom image node
     addNodeView() {
-      return ReactNodeViewRenderer((props) => (
-        <CustomImageNodeView {...props} node={props.node as CustomImageNodeViewProps["node"]} />
+      return ReactNodeViewRenderer((nodeViewProps) => (
+        <CustomImageNodeView {...nodeViewProps} node={nodeViewProps.node as CustomImageNodeViewProps["node"]} />
       ));
     },
   });
