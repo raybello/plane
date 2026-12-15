@@ -210,6 +210,11 @@ export function CustomImageBlock(props: CustomImageBlockProps) {
     [editor, getPos, isTouchDevice]
   );
 
+  // Clicking the image opens the full-screen viewer. The mousedown above still selects the node, so after closing
+  // the viewer the image stays selected for keyboard actions (delete, copy). Resizing uses its own handle and
+  // dragging the node fires no click, so neither opens the viewer.
+  const [isFullScreenEnabled, setIsFullScreenEnabled] = useState(false);
+
   const isDuplicating = isImageDuplicating(status);
   // show the image loader if the remote image's src or preview image from filesystem is not set yet (while loading the image post upload) (or)
   // if the initial resize (from 35% width and "auto" height attrs to the actual size in px) is not complete
@@ -237,6 +242,7 @@ export function CustomImageBlock(props: CustomImageBlockProps) {
     >
       <div
         ref={containerRef}
+        role="presentation"
         className="group/image-component relative inline-block max-w-full"
         onMouseDown={handleImageMouseDown}
         style={{
@@ -247,11 +253,15 @@ export function CustomImageBlock(props: CustomImageBlockProps) {
         {showImageLoader && (
           <div className="animate-pulse rounded-md bg-layer-1" style={{ width: size.width, height: size.height }} />
         )}
+        {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- a mouse shortcut: keyboard users open the viewer from the image toolbar's full-screen button */}
         <img
           ref={imageRef}
           src={displayedImageSrc}
           alt=""
           onLoad={handleImageLoad}
+          onClick={() => {
+            if (showImageToolbar && !isResizing) setIsFullScreenEnabled(true);
+          }}
           onError={(_e) =>
             void (async () => {
               // for old image extension this command doesn't exist or if the image failed to load for the first time
@@ -291,6 +301,7 @@ export function CustomImageBlock(props: CustomImageBlockProps) {
           }
           width={size.width}
           className={cn("image-component block rounded-md", {
+            "cursor-zoom-in": showImageToolbar,
             // hide the image while the background calculations of the image loader are in progress (to avoid flickering) and show the loader until then
             hidden: showImageLoader,
             "read-only-image": !editor.isEditable,
@@ -314,7 +325,9 @@ export function CustomImageBlock(props: CustomImageBlockProps) {
               updateAttributesSafely({ alignment }, "Failed to update attributes while changing alignment:")
             }
             height={size.height}
+            isFullScreenEnabled={isFullScreenEnabled}
             isTouchDevice={isTouchDevice}
+            setIsFullScreenEnabled={setIsFullScreenEnabled}
             width={size.width}
             src={resolvedImageSrc}
           />
@@ -334,6 +347,7 @@ export function CustomImageBlock(props: CustomImageBlockProps) {
               )}
             />
             <div
+              role="presentation"
               className={cn(
                 "absolute bottom-0 size-4 translate-y-1/2 rounded-full border-2 border-white bg-accent-primary transition-opacity duration-100 ease-in-out",
                 {
