@@ -5,7 +5,7 @@
  */
 
 import { FullScreenOutline } from "@makeplane/propel/icons";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 // plane imports
 import { Icon } from "@makeplane/propel/components/icon";
 import { ToolbarButton } from "@makeplane/propel/elements/toolbar";
@@ -22,14 +22,15 @@ type Props = {
     width: string;
   };
   isTouchDevice: boolean;
+  /** Open state, owned by the image block so that clicking the image opens the viewer too. */
+  isFullScreenEnabled: boolean;
+  setIsFullScreenEnabled: (val: boolean) => void;
   toggleToolbarViewStatus: (val: boolean) => void;
 };
 
 export function ImageFullScreenActionRoot(props: Props) {
-  const { image, isTouchDevice, toggleToolbarViewStatus } = props;
+  const { image, isFullScreenEnabled, isTouchDevice, setIsFullScreenEnabled, toggleToolbarViewStatus } = props;
   const openerRef = useRef<HTMLButtonElement>(null);
-  // states
-  const [isFullScreenEnabled, setIsFullScreenEnabled] = useState(false);
   // derived values
   const { downloadSrc, src, width, aspectRatio } = image;
 

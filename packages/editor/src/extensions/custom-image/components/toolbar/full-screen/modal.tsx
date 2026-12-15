@@ -5,7 +5,7 @@
  */
 
 import { FloatingFocusManager, FloatingOverlay, useFloating } from "@floating-ui/react";
-import type { KeyboardEvent as ReactKeyboardEvent, RefObject } from "react";
+import type { RefObject } from "react";
 import { AddOutline, CloseOutline, DownloadOutline, MinusOutline, NewTabOutline } from "@makeplane/propel/icons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ReactDOM from "react-dom";
@@ -48,7 +48,7 @@ function ImageFullScreenModalWithoutPortal(props: Props) {
   const dragOffset = useRef({ x: 0, y: 0 });
 
   const [magnification, setMagnification] = useState<number>(1);
-  const [initialMagnification, setInitialMagnification] = useState(1);
+  const [viewport, setViewport] = useState(() => ({ width: window.innerWidth, height: window.innerHeight }));
   const [isDragging, setIsDragging] = useState(false);
   const modalRef = useRef<HTMLDivElement>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
@@ -58,35 +58,36 @@ function ImageFullScreenModalWithoutPortal(props: Props) {
     return Number(width.replace("px", ""));
   }, [width]);
 
+  // The scale that fits the image to the screen (90% of the width, 75% of the height). Computed while rendering, so
+  // the image opens at its fitted size instead of growing or shrinking into it, and refitted when the window resizes.
+  const initialMagnification = useMemo(() => {
+    if (!widthInNumber || !aspectRatio) return 1;
+    const imageHeight = widthInNumber / aspectRatio;
+    return Math.min((viewport.width * 0.9) / widthInNumber, (viewport.height * 0.75) / imageHeight);
+  }, [viewport, widthInNumber, aspectRatio]);
+
+  useEffect(() => {
+    if (!isFullScreenEnabled) return;
+    const handleResize = () => setViewport({ width: window.innerWidth, height: window.innerHeight });
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, [isFullScreenEnabled]);
+
   const setImageRef = useCallback(
     (node: HTMLImageElement | null) => {
       if (!node || !isFullScreenEnabled) return;
-
       imgRef.current = node;
-
-      const viewportWidth = window.innerWidth * 0.9;
-      const viewportHeight = window.innerHeight * 0.75;
-      const imageWidth = widthInNumber;
-      const imageHeight = imageWidth / aspectRatio;
-
-      const widthRatio = viewportWidth / imageWidth;
-      const heightRatio = viewportHeight / imageHeight;
-
-      setInitialMagnification(Math.min(widthRatio, heightRatio));
-      setMagnification(1);
-
       // Reset image position
       node.style.left = "0px";
       node.style.top = "0px";
     },
-    [isFullScreenEnabled, widthInNumber, aspectRatio]
+    [isFullScreenEnabled]
   );
 
   const handleClose = useCallback(() => {
     if (isDragging) return;
     toggleFullScreenMode(false);
     setMagnification(1);
-    setInitialMagnification(1);
   }, [isDragging, toggleFullScreenMode]);
 
   const handleMagnification = useCallback((direction: "increase" | "decrease") => {
@@ -96,8 +97,8 @@ function ImageFullScreenModalWithoutPortal(props: Props) {
       if (direction === "increase") {
         targetZoom = ZOOM_STEPS.find((step) => step > prev) ?? MAX_ZOOM;
       } else {
-        // Reverse the array to find the next lower step
-        targetZoom = [...ZOOM_STEPS].reverse().find((step) => step < prev) ?? MIN_ZOOM;
+        // The next lower step
+        targetZoom = ZOOM_STEPS.findLast((step) => step < prev) ?? MIN_ZOOM;
       }
 
       // Reset position when zoom matches initial magnification
@@ -110,18 +111,28 @@ function ImageFullScreenModalWithoutPortal(props: Props) {
     });
   }, []);
 
+  // Back to the default view: the image fitted to the screen, centred.
+  const handleResetZoom = useCallback(() => {
+    setMagnification(1);
+    if (imgRef.current) {
+      imgRef.current.style.left = "0px";
+      imgRef.current.style.top = "0px";
+    }
+  }, []);
+
   const handleKeyDown = useCallback(
-    (e: KeyboardEvent | ReactKeyboardEvent<HTMLDivElement>) => {
-      if (e.key === "Escape" || e.key === "+" || e.key === "=" || e.key === "-") {
+    (e: KeyboardEvent) => {
+      if (e.key === "Escape" || e.key === "+" || e.key === "=" || e.key === "-" || e.key === "0") {
         e.preventDefault();
         e.stopPropagation();
 
         if (e.key === "Escape") handleClose();
         if (e.key === "+" || e.key === "=") handleMagnification("increase");
         if (e.key === "-") handleMagnification("decrease");
+        if (e.key === "0") handleResetZoom();
       }
     },
-    [handleClose, handleMagnification]
+    [handleClose, handleMagnification, handleResetZoom]
   );
 
   const handleMouseDown = (e: React.MouseEvent) => {
@@ -193,6 +204,14 @@ function ImageFullScreenModalWithoutPortal(props: Props) {
     [isFullScreenEnabled]
   );
 
+  // Keys are handled on the window, not the dialog: a control that disables itself (zoom out at 50%) drops focus
+  // to the page, and Esc must still close the viewer then.
+  useEffect(() => {
+    if (!isFullScreenEnabled) return;
+    window.addEventListener("keydown", handleKeyDown, true);
+    return () => window.removeEventListener("keydown", handleKeyDown, true);
+  }, [isFullScreenEnabled, handleKeyDown]);
+
   // Event listeners
   useEffect(() => {
     if (!isFullScreenEnabled) return;
@@ -222,11 +241,14 @@ function ImageFullScreenModalWithoutPortal(props: Props) {
     <FloatingOverlay
       // Preserve a scroll lock already owned by the containing UI.
       lockScroll={lockScroll}
-      className={cn("pointer-events-none fixed inset-0 z-50 size-full bg-black/90 opacity-0 transition-opacity", {
-        "editor-image-full-screen-modal pointer-events-auto opacity-100": isFullScreenEnabled,
-        "cursor-default": !isDragging,
-        "cursor-grabbing": isDragging,
-      })}
+      className={cn(
+        "pointer-events-none fixed inset-0 z-50 size-full bg-black/70 opacity-0 backdrop-blur-sm transition-opacity",
+        {
+          "editor-image-full-screen-modal pointer-events-auto opacity-100": isFullScreenEnabled,
+          "cursor-default": !isDragging,
+          "cursor-grabbing": isDragging,
+        }
+      )}
     >
       <FloatingFocusManager
         context={context}
@@ -240,7 +262,6 @@ function ImageFullScreenModalWithoutPortal(props: Props) {
           role="dialog"
           aria-modal="true"
           aria-label="Fullscreen image viewer"
-          onKeyDown={handleKeyDown}
           onMouseDown={(e) => {
             if (e.target !== modalRef.current) return;
             e.preventDefault();
@@ -296,9 +317,22 @@ function ImageFullScreenModalWithoutPortal(props: Props) {
                 >
                   <Icon icon={MinusOutline} />
                 </ToolbarButton>
-                <span className="w-12 text-center text-body-xs-regular text-secondary tabular-nums">
-                  {Math.round(100 * magnification)}%
-                </span>
+                <ToolbarButton
+                  type="button"
+                  size="md"
+                  labeled
+                  onClick={(e) => {
+                    if (isTouchDevice) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                    }
+                    handleResetZoom();
+                  }}
+                  title="Fit to screen"
+                  aria-label={`Zoom ${Math.round(100 * magnification)}%. Fit the image to the screen`}
+                >
+                  <span className="min-w-9 text-center tabular-nums">{Math.round(100 * magnification)}%</span>
+                </ToolbarButton>
                 <ToolbarButton
                   type="button"
                   size="md"
