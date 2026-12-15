@@ -21,6 +21,7 @@ import { CONTROLLERS } from "@/controllers";
 import { env } from "@/env";
 // hocuspocus server
 import { HocusPocusServerManager } from "@/hocuspocus";
+import { bodyParsers } from "@/lib/body-parsers";
 import { drainCollaborationServer, withinShutdownDeadline } from "@/lib/drain-server";
 // redis
 import { redisManager } from "@/redis";
@@ -65,10 +66,8 @@ export class Server {
     this.app.use(compression({ level: env.COMPRESSION_LEVEL, threshold: env.COMPRESSION_THRESHOLD }));
     // Logging middleware
     this.app.use(loggerMiddleware);
-    // Body parsing middleware. API page edits carry the page's whole editor document, larger than the default.
-    this.app.use(/\/documents\/[^/]+\/content\/?$/, express.json({ limit: "25mb" }));
-    this.app.use(express.json());
-    this.app.use(express.urlencoded({ extended: true }));
+    // Body parsing middleware
+    this.app.use(bodyParsers());
     // cors middleware
     this.setupCors();
   }

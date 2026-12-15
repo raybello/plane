@@ -51,6 +51,7 @@ vi.mock("@/services/page/handler", () => ({
 const { Database } = await import("@/extensions/database");
 const { TitleSyncExtension } = await import("@/extensions/title-sync");
 const { PageContentController } = await import("@/controllers/page-content.controller");
+const { bodyParsers } = await import("@/lib/body-parsers");
 
 const seed = (pageId: string, html: string, title = "Page") =>
   api.saved.set(pageId, getBinaryDataFromDocumentEditorHTMLString(html, title));
@@ -119,8 +120,9 @@ describe("pushing an API page edit into open editors", () => {
     await once(socket, "listening");
     wsUrl = `ws://127.0.0.1:${(socket.address() as AddressInfo).port}`;
 
+    // The server's own body parsers, mounted under the same base path as production.
     const app = express();
-    app.use(express.json());
+    app.use(bodyParsers());
     const router = express.Router();
     registerController(router, PageContentController, [collab]);
     app.use("/live", router);
@@ -230,6 +232,15 @@ describe("pushing an API page edit into open editors", () => {
     expect(editor.document.getXmlFragment("title").toJSON()).not.toContain("Old title");
     expect(bodyOf(editor.document)).toContain("Body stays");
     await closeAll();
+  });
+
+  it("accepts a page far larger than the default 100kb body limit", async () => {
+    const page = "66666666-6666-4666-8666-666666666666";
+    const paragraphs = Array.from({ length: 2000 }, (_, i) => `<p>Paragraph ${i} of a long page.</p>`).join("");
+    seed(page, paragraphs);
+    const result = await apiEdit(page, { description_html: `${paragraphs}<p>Appended</p>` });
+    expect(result.description_html).toContain("Appended");
+    expect(result.description_html).toContain("Paragraph 1999");
   });
 
   it("builds a page that has no editor document yet from its saved HTML before editing it", async () => {
