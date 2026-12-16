@@ -150,7 +150,9 @@ def _edit_editor_document(page: Page, edit: Dict) -> Tuple[Optional[Dict], Optio
                 "current_name": page.name,
             },
             headers={"live-server-secret-key": settings.LIVE_SERVER_SECRET_KEY},
-            timeout=15,
+            # A rare edit takes the live server well over 15s (one took 28s). Waiting less reported a failure
+            # for an edit that was applied; the tunnel in front of the API allows 100s.
+            timeout=(5, 60),
         )
     except requests.RequestException as exc:
         logger.warning("live server unreachable for page %s: %s", page.id, exc)
