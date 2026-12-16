@@ -163,6 +163,7 @@ from plane.utils.openapi import (
     WORKSPACE_NOT_FOUND_RESPONSE,
 )
 from plane.bgtasks.work_item_link_task import crawl_work_item_link_title
+from plane.integrations.compat.work_items import work_items
 
 
 def user_has_issue_permission(user_id, project_id, allowed_roles=None):
@@ -308,7 +309,8 @@ class WorkspaceIssueAPIEndpoint(BaseAPIView):
             # sequence_id is an integer, so anything else can't be a work item here.
             if not issue_identifier.isdecimal():
                 return Response({"error": "Work item not found"}, status=status.HTTP_404_NOT_FOUND)
-            issue = Issue.issue_objects.annotate(
+            # Items still in triage are reachable too (fork: agents read intake reports by key).
+            issue = work_items().annotate(
                 sub_issues_count=Issue.issue_objects.filter(parent=OuterRef("id"))
                 .order_by()
                 .annotate(count=Func(F("id"), function="Count"))
@@ -659,7 +661,8 @@ class IssueDetailAPIEndpoint(BaseAPIView):
         Supports filtering, ordering, and field selection through query parameters.
         """
 
-        issue = Issue.issue_objects.annotate(
+        # Items still in triage are reachable too (fork: agents read intake reports by id).
+        issue = work_items().annotate(
             sub_issues_count=Issue.issue_objects.filter(parent=OuterRef("id"))
             .order_by()
             .annotate(count=Func(F("id"), function="Count"))
