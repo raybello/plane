@@ -37,7 +37,7 @@ class TestRetrieveTriageItems:
         for url in (by_key(env, intake), by_id(env, intake)):
             response = api_key_client.get(url)
             assert response.status_code == 200, url
-            assert response.data["id"] == str(intake.id)
+            assert str(response.data["id"]) == str(intake.id)
             assert response.data["name"] == "Bug report"
 
     def test_accepted_items_are_still_found(self, api_key_client, env):
