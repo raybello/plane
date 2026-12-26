@@ -179,6 +179,17 @@ class IssueSerializer(BaseSerializer):
         ):
             raise serializers.ValidationError("Estimate point is not valid please pass a valid estimate_point_id")
 
+        # A work item type must be one of the project's types (linked through ProjectIssueType)
+        if (
+            data.get("type")
+            and not IssueType.objects.filter(
+                pk=data["type"].id,
+                project_issue_types__project_id=self.context.get("project_id"),
+                project_issue_types__deleted_at__isnull=True,
+            ).exists()
+        ):
+            raise serializers.ValidationError("Work item type is not valid for this project, pass a valid type_id")
+
         return data
 
     def create(self, validated_data):

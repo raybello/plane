@@ -191,6 +191,26 @@ The upstream Plane MCP server (`plane-mcp-server` / `plane-sdk`) is written agai
   - `link` and setting a work item's `estimate_point` already worked through CE's project and work item routes.
   - CE's cached workspace estimates list is refreshed after each change, so the web app sees it. Members and admins can write, and guests can only read.
 
+- **Work item types and epics** (`workitem_type` tool, and the Epic recipe), in `plane/integrations/compat/work_item_types.py`, on CE's `IssueType` (workspace rows) and `ProjectIssueType` (links to projects). This fork keeps types per project: workspace features report `work_item_types: false`, so `resolve` lists the project's types, reads both feature sets and creates the type in the project.
+  - `…/projects/<project_id>/work-item-types/`: GET returns a plain list (as the SDK expects; `cursor`/`per_page` are ignored) of the types linked to the project. POST `{name, description?, is_epic?, is_active?, level?, logo_props?, project_ids?, external_source?, external_id?}` creates the type in the workspace and links it to this project and any `project_ids`.
+  - `…/work-item-types/<type_id>/`: GET, PATCH (only the fields sent; `project_ids` replaces the set of linked projects and must include this one) and DELETE, which unlinks the type from this project and deletes it once no project links it.
+  - `…/projects/<project_id>/import-work-item-types/`: POST `{"work_item_types": [ids]}` links workspace types to the project.
+  - `/workspaces/<slug>/work-item-types/` (GET plain list, POST) and `…/work-item-types/<type_id>/` (GET, PATCH, DELETE): the workspace catalogue. Workspace members write, guests read.
+  - A type named "Epic" (any case) is created with `is_epic: true` unless the request sets `is_epic`. Types never become defaults (`is_default` stays false), so creating a work item without `type_id` leaves it untyped. Names are unique per project, case-insensitively: a duplicate answers 400 with `existing_id`.
+  - A type is never deleted or unlinked while work items still use it: that answers 400 with the count. Change or clear those work items' `type_id` first.
+  - Work item create/update (`type_id`) now refuses a type that isn't linked to the work item's project.
+  - Project members write, guests read. Error bodies are `{"error": ...}` only, because the MCP reads a 400 with a `work_item_types` key as "the workspace owns types".
+
+- **Feature flags**, in `plane/integrations/compat/features.py`:
+  - `…/projects/<project_id>/features/`: GET maps CE's project toggles (`modules`→`module_view`, `cycles`→`cycle_view`, `views`→`issue_views_view`, `pages`→`page_view`, `intakes`→`intake_view`) and reports `work_item_types` and `epics` as always on, and `workflows`, `parallel_cycles` and `project_updates` (not in CE) as off. PATCH (project admins) changes CE's toggles. Turning types or epics off, or a missing feature on, answers 400.
+  - `/workspaces/<slug>/features/`: GET reports every workspace feature off. PATCH (workspace admins) accepts `false` and answers 400 to turning anything on.
+
+- **Milestones** (`milestone` tool), in `plane/integrations/compat/milestones.py`. CE has no milestones, so they're stored in `integration_milestones` and `integration_milestone_work_items` (migration `0010_milestones`).
+  - `…/projects/<project_id>/milestones/`: GET (paginated, by target date) and POST `{title, target_date?, external_source?, external_id?}`.
+  - `…/milestones/<milestone_id>/`: GET, PATCH (only the fields sent; `target_date: null` clears it) and DELETE (the work items stay and just leave the milestone).
+  - `…/milestones/<milestone_id>/work-items/`: GET (paginated `{id, issue, milestone}`), POST `{"issues": [ids]}` and DELETE with the same body. A work item is in at most one milestone, so adding it to another moves it. Every id must be a work item of the project (triage items count), or the request answers 400 listing the unknown ids.
+  - Project members write, guests read.
+
 - **Images in work item descriptions** (`workitem read_description_image`) and **attachment uploads** need no API change, but they do depend on how the MCP server reaches the API. Plane builds storage links from the host of the request, so if the MCP server calls the API directly (for example `PLANE_INTERNAL_BASE_URL=http://api:8000`), it gets `http://api:8000/uploads/…` links, which only the proxy serves, and the image read fails with 404. Point `PLANE_INTERNAL_BASE_URL` at the proxy service instead (`http://proxy` in the standard docker compose setup). The proxy serves both `/api/*` and the uploads bucket. Attachment `download_url` links are meant for the caller, so they still name that internal host.
 
-Tools for Plane Cloud/commercial features (customers, initiatives, releases, milestones, workflows, custom work item types and others) have no CE backend and still return 404.
+Tools for Plane Cloud/commercial features (customers, initiatives, releases, workflows, work item properties and others) have no CE backend and still return 404.
