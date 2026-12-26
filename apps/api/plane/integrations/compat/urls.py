@@ -8,6 +8,7 @@ from django.urls import path
 
 from plane.integrations.compat import estimates, pages, relations, worklogs
 from plane.integrations.compat import features, milestones, work_item_types
+from plane.integrations.compat import work_item_query
 
 WORK_ITEM = "workspaces/<str:slug>/projects/<uuid:project_id>/work-items/<uuid:work_item_id>"
 PROJECT = "workspaces/<str:slug>/projects/<uuid:project_id>"
@@ -109,6 +110,17 @@ urlpatterns = [
         "<uuid:estimate_point_id>/",
         estimates.EstimatePointDetailAPIEndpoint.as_view(http_method_names=["patch", "delete"]),
         name="compat-estimate-point-detail",
+    ),
+    # PQL: workspace-wide work item list and count (work_item_query.py)
+    path(
+        "workspaces/<str:slug>/work-items/",
+        work_item_query.WorkspaceWorkItemsAPIEndpoint.as_view(http_method_names=["get"]),
+        name="compat-workspace-work-items",
+    ),
+    path(
+        "workspaces/<str:slug>/work-items/count/",
+        work_item_query.WorkspaceWorkItemCountAPIEndpoint.as_view(http_method_names=["get"]),
+        name="compat-workspace-work-item-count",
     ),
 ]
 
