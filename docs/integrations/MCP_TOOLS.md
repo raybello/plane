@@ -191,6 +191,49 @@ The upstream Plane MCP server (`plane-mcp-server` / `plane-sdk`) is written agai
   - `link` and setting a work item's `estimate_point` already worked through CE's project and work item routes.
   - CE's cached workspace estimates list is refreshed after each change, so the web app sees it. Members and admins can write, and guests can only read.
 
+- **Work item types and epics** (`workitem_type` tool, and the Epic recipe), in `plane/integrations/compat/work_item_types.py`, on CE's `IssueType` (workspace rows) and `ProjectIssueType` (links to projects). This fork keeps types per project: workspace features report `work_item_types: false`, so `resolve` lists the project's types, reads both feature sets and creates the type in the project.
+  - `…/projects/<project_id>/work-item-types/`: GET returns a plain list (as the SDK expects; `cursor`/`per_page` are ignored) of the types linked to the project. POST `{name, description?, is_epic?, is_active?, level?, logo_props?, project_ids?, external_source?, external_id?}` creates the type in the workspace and links it to this project and any `project_ids`.
+  - `…/work-item-types/<type_id>/`: GET, PATCH (only the fields sent; `project_ids` replaces the set of linked projects and must include this one) and DELETE, which unlinks the type from this project and deletes it once no project links it.
+  - `…/projects/<project_id>/import-work-item-types/`: POST `{"work_item_types": [ids]}` links workspace types to the project.
+  - `/workspaces/<slug>/work-item-types/` (GET plain list, POST) and `…/work-item-types/<type_id>/` (GET, PATCH, DELETE): the workspace catalogue. Workspace members write, guests read.
+  - A type named "Epic" (any case) is created with `is_epic: true` unless the request sets `is_epic`. Types never become defaults (`is_default` stays false), so creating a work item without `type_id` leaves it untyped. Names are unique per project, case-insensitively: a duplicate answers 400 with `existing_id`.
+  - A type is never deleted or unlinked while work items still use it: that answers 400 with the count. Change or clear those work items' `type_id` first.
+  - Work item create/update (`type_id`) now refuses a type that isn't linked to the work item's project.
+  - Project members write, guests read. Error bodies are `{"error": ...}` only, because the MCP reads a 400 with a `work_item_types` key as "the workspace owns types".
+
+- **Feature flags**, in `plane/integrations/compat/features.py`:
+  - `…/projects/<project_id>/features/`: GET maps CE's project toggles (`modules`→`module_view`, `cycles`→`cycle_view`, `views`→`issue_views_view`, `pages`→`page_view`, `intakes`→`intake_view`) and reports `work_item_types` and `epics` as always on, and `workflows`, `parallel_cycles` and `project_updates` (not in CE) as off. PATCH (project admins) changes CE's toggles. Turning types or epics off, or a missing feature on, answers 400.
+  - `/workspaces/<slug>/features/`: GET reports every workspace feature off. PATCH (workspace admins) accepts `false` and answers 400 to turning anything on.
+
+- **Milestones** (`milestone` tool), in `plane/integrations/compat/milestones.py`. CE has no milestones, so they're stored in `integration_milestones` and `integration_milestone_work_items` (migration `0010_milestones`).
+  - `…/projects/<project_id>/milestones/`: GET (paginated, by target date) and POST `{title, target_date?, external_source?, external_id?}`.
+  - `…/milestones/<milestone_id>/`: GET, PATCH (only the fields sent; `target_date: null` clears it) and DELETE (the work items stay and just leave the milestone).
+  - `…/milestones/<milestone_id>/work-items/`: GET (paginated `{id, issue, milestone}`), POST `{"issues": [ids]}` and DELETE with the same body. A work item is in at most one milestone, so adding it to another moves it. Every id must be a work item of the project (triage items count), or the request answers 400 listing the unknown ids.
+  - Project members write, guests read.
+
+- **PQL work item filtering** (`workitem list` / `workitem count` with `pql`), parser and compiler in `plane/integrations/compat/pql.py`, workspace routes in `plane/integrations/compat/work_item_query.py`:
+  - `GET …/projects/<project_id>/work-items/?pql=…` (CE's project list, with its paging, `order_by`, `fields` and `expand`).
+  - `GET /api/v1/workspaces/<slug>/work-items/?pql=&order_by=&per_page=&cursor=&fields=&expand=` is new: `workitem list` without `project_id`. It covers every project the caller is an active member of, with CE's guest rules (a guest sees only their own items unless the project enables `guest_view_all_features`). Other projects' items never appear.
+  - `GET /api/v1/workspaces/<slug>/work-items/count/?pql=&group_by=&sub_group_by=` is new: `workitem count`, same work item set. It answers `{grouped_by, sub_grouped_by, total_count, grouped_counts}`. With `group_by`, each `grouped_counts` entry is `{"count": N}`, plus `sub_grouped_counts: {key: {"count": N}}` with `sub_group_by`. Keys are UUID strings, `priority` or state group strings, or ISO dates, and `"None"` collects items with no value. A many-valued key (`labels__id`, `assignees__id`, `issue_module__module_id`) counts an item once under each of its values. Supported keys: `state_id`, `state__group`, `priority`, `project_id`, `type_id`, `labels__id`, `assignees__id`, `issue_module__module_id`, `cycle_id`, `created_by`, `target_date`, `start_date`, `milestone_id` (the fork's milestones). `release_work_items__release_id` answers 400 (no releases on CE).
+  - Supported PQL: every field, operator and function in the MCP server's PQL reference that CE has data for:
+    - Fields: `priority`, `stateGroup`, `isDraft`, `isArchived`, `title`, `text`, `id` (`=` "KEY-N" or UUID, `~` prefix), `dueDate`, `startDate`, `createdAt`, `updatedAt`, `assignee`, `state`, `label`, `cycle`, `module`, `project`, `createdBy`, `type`, `milestone`, `mention`, `subscriber`.
+    - Operators: `= != > >= < <= ~ IN NOT IN`, `IS [NOT] NULL` and `IS [NOT] EMPTY` (the same thing), `[NOT] BETWEEN … AND …`. Logic is `AND OR NOT` (precedence NOT > AND > OR) with parentheses. Keywords and names are case-insensitive.
+    - Date functions: `today now startOfDay endOfDay startOfWeek endOfWeek startOfMonth endOfMonth startOfYear endOfYear daysAgo(n) daysFromNow(n) weeksAgo(n) weeksFromNow(n) monthsAgo(n) monthsFromNow(n)`.
+    - User functions: `currentUser()`, `membersOf("project:<uuid>")`, `workspaceMembers()`. Cycle functions: `activeCycle() completedCycles() upcomingCycles()`. State group functions: `openStates() closedStates() activeStates()`.
+    - Predicates: `isOverdue hasNoAssignee hasNoLabel isTopLevel isSubWorkItem isEpic hasChildren hasStartAndDueDates isDraft isArchived isIntake`.
+    - Relations, taking "KEY-N" or a UUID: `childOf parentOf linkedTo blockedBy blocks duplicateOf`.
+  - Semantics:
+    - `title =` is case-insensitive.
+    - On many-valued fields, `!=` / `NOT IN` mean "has none of these", so unassigned items match `assignee != currentUser()`.
+    - `isEpic()` matches a type with `is_epic` or a type named "Epic".
+    - `isIntake()` means still in triage.
+    - `linkedTo` is CE's `relates_to` and `duplicateOf` is `duplicate`, both in either direction. `blockedBy("X")` lists the items X blocks, and `blocks("X")` lists X's blockers.
+    - The relation target must be a work item the caller can see.
+  - Work item set: a query runs over the same items as the list without `pql`: no drafts, archived items, items in triage or items of archived projects. Mentioning `isDraft`, `isArchived` or `isIntake()` anywhere in the query lifts that one exclusion. For example, `isDraft()` lists drafts and `isIntake()` lists triage items.
+  - Time: dates are evaluated in the caller's timezone (`user_timezone`, UTC by default), and weeks start on the caller's profile `start_of_the_week`. A day compared with `createdAt` / `updatedAt` means that whole day, so `createdAt = today()` is "created today".
+  - Errors: any invalid query answers 400 `{"error": "Invalid PQL: <message>", "pql": "<message>", "code": "pql_syntax" | "pql_invalid" | "pql_unsupported", "position": N}`. The message names the 1-based character position and what was expected. The MCP server returns `pql` to the agent together with the PQL reference. Not available on CE (400, `pql_unsupported`): `teamspaceProject`, `membersOf("teamspace:…")`, `cf["…"]` custom properties. History functions (`wasEver`, `changedFrom`, …) are rejected too.
+  - Structured `filters=` is still refused with 400 on all three routes; use `pql`. `workitem list_archived` uses `…/archived-work-items/`, which CE doesn't have, so it still answers 404.
+
 - **Images in work item descriptions** (`workitem read_description_image`) and **attachment uploads** need no API change, but they do depend on how the MCP server reaches the API. Plane builds storage links from the host of the request, so if the MCP server calls the API directly (for example `PLANE_INTERNAL_BASE_URL=http://api:8000`), it gets `http://api:8000/uploads/…` links, which only the proxy serves, and the image read fails with 404. Point `PLANE_INTERNAL_BASE_URL` at the proxy service instead (`http://proxy` in the standard docker compose setup). The proxy serves both `/api/*` and the uploads bucket. Attachment `download_url` links are meant for the caller, so they still name that internal host.
 
-Tools for Plane Cloud/commercial features (customers, initiatives, releases, milestones, workflows, custom work item types and others) have no CE backend and still return 404.
+Tools for Plane Cloud/commercial features (customers, initiatives, releases, workflows, work item properties and others) have no CE backend and still return 404.

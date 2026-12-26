@@ -727,3 +727,50 @@ class IntegrationWorkLog(IntegrationBaseModel):
 
     def __str__(self):
         return f"{self.duration}m on {self.issue_id}"
+
+
+class IntegrationMilestone(IntegrationBaseModel):
+    """A project milestone, for the Plane SDK / MCP `milestone` tool (CE has no milestone model)."""
+
+    workspace = models.ForeignKey("db.Workspace", on_delete=models.CASCADE, related_name="+")
+    project = models.ForeignKey("db.Project", on_delete=models.CASCADE, related_name="integration_milestones")
+    title = models.CharField(max_length=255)
+    target_date = models.DateField(null=True, blank=True)
+    external_source = models.CharField(max_length=255, null=True, blank=True)
+    external_id = models.CharField(max_length=255, null=True, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+
+    class Meta:
+        db_table = "integration_milestones"
+        ordering = ("target_date", "created_at")
+        indexes = [models.Index(fields=["project", "target_date"], name="integ_milestone_project_idx")]
+
+    def __str__(self):
+        return self.title
+
+
+class IntegrationMilestoneWorkItem(IntegrationBaseModel):
+    """A work item's milestone. One row per work item, so a work item is in at most one milestone.
+
+    Filter work items by milestone with `Issue.objects.filter(integration_milestone__milestone_id=...)`.
+    """
+
+    milestone = models.ForeignKey(IntegrationMilestone, on_delete=models.CASCADE, related_name="work_items")
+    issue = models.OneToOneField("db.Issue", on_delete=models.CASCADE, related_name="integration_milestone")
+    project = models.ForeignKey("db.Project", on_delete=models.CASCADE, related_name="+")
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+
+    class Meta:
+        db_table = "integration_milestone_work_items"
+        ordering = ("created_at",)
+        indexes = [models.Index(fields=["milestone", "created_at"], name="integ_milestone_item_idx")]
+
+    def __str__(self):
+        return f"{self.issue_id} in {self.milestone_id}"

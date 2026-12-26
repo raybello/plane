@@ -164,6 +164,8 @@ from plane.utils.openapi import (
 )
 from plane.bgtasks.work_item_link_task import crawl_work_item_link_title
 from plane.integrations.compat.work_items import work_items
+from plane.integrations.compat.pql import PQLError
+from plane.integrations.compat.work_item_query import filters_rejected, pql_work_items
 
 
 def user_has_issue_permission(user_id, project_id, allowed_roles=None):
@@ -339,9 +341,12 @@ class IssueListCreateAPIEndpoint(BaseAPIView):
     serializer_class = IssueSerializer
     use_read_replica = True
 
+    pql_issues = None  # fork: the PQL-filtered work item set, when the request has `pql`
+
     def get_queryset(self):
+        issues = self.pql_issues if self.pql_issues is not None else Issue.issue_objects.all()
         return (
-            Issue.issue_objects.annotate(
+            issues.annotate(
                 sub_issues_count=Issue.issue_objects.filter(parent=OuterRef("id"))
                 .order_by()
                 .annotate(count=Func(F("id"), function="Count"))
@@ -389,19 +394,15 @@ class IssueListCreateAPIEndpoint(BaseAPIView):
         Supports filtering, ordering, and field selection through query parameters.
         """
 
-        unsupported_filters = [param for param in ("pql", "filters") if request.GET.get(param)]
-        if unsupported_filters:
-            return Response(
-                {
-                    "pql": (
-                        "PQL and structured filters are not supported on this Plane edition. "
-                        "Remove the pql/filters parameter and filter results client-side, or use "
-                        "a Plane edition that supports work item query filtering."
-                    ),
-                    "unsupported_parameters": unsupported_filters,
-                },
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        # Fork: PQL filtering (plane/integrations/compat/pql.py); structured `filters` stay unsupported.
+        rejected = filters_rejected(request)
+        if rejected:
+            return rejected
+        if request.GET.get("pql", "").strip():
+            try:
+                self.pql_issues = pql_work_items(request, Workspace.objects.get(slug=slug))
+            except PQLError as exc:
+                return exc.response()
 
         external_id = request.GET.get("external_id")
         external_source = request.GET.get("external_source")
@@ -461,7 +462,9 @@ class IssueListCreateAPIEndpoint(BaseAPIView):
             )
         )
 
-        total_issue_queryset = Issue.issue_objects.filter(project_id=project_id, workspace__slug=slug)
+        total_issue_queryset = (
+            self.pql_issues if self.pql_issues is not None else Issue.issue_objects.all()
+        ).filter(project_id=project_id, workspace__slug=slug)
 
         if restricted_guest:
             issue_queryset = issue_queryset.filter(created_by=request.user)
